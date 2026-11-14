@@ -4,7 +4,7 @@ import {
   ChevronDown, 
   Copy, 
   ClipboardPaste, 
-  AudioWaveform 
+  AudioWaveform
 } from 'lucide-react';
 
 // ==========================================
@@ -24,58 +24,7 @@ import { DefinitionIdInput } from './DefinitionIdInput';
 import { TestNoteButton } from './components/TestNoteButton';
 import { virtualSynth } from '../utils/virtualSynth';
 import { MmlLiveDock } from './MmlLiveDock';
-
-// プリセット音色定義
-const PRESET_TONES: FmToneData[] = [
-  {
-    id: 1,
-    name: 'E.PIANO 1',
-    alg: 4,
-    fb: 6,
-    ops: [
-      { tl: 45, ar: 31, d1r: 12, d1l: 3, d2r: 4, rr: 10, mul: 1, dt1: 0, dt2: 0, ks: 1, ame: false },
-      { tl: 24, ar: 31, d1r: 18, d1l: 6, d2r: 2, rr: 8,  mul: 1, dt1: 3, dt2: 0, ks: 1, ame: false },
-      { tl: 32, ar: 31, d1r: 14, d1l: 4, d2r: 3, rr: 9,  mul: 14,dt1: 0, dt2: 0, ks: 2, ame: false },
-      { tl: 0,  ar: 31, d1r: 8,  d1l: 2, d2r: 1, rr: 7,  mul: 1, dt1: 0, dt2: 0, ks: 1, ame: false },
-    ],
-  },
-  {
-    id: 2,
-    name: 'SLAP BASS',
-    alg: 2,
-    fb: 7,
-    ops: [
-      { tl: 28, ar: 31, d1r: 22, d1l: 5, d2r: 10, rr: 12, mul: 1, dt1: 2, dt2: 0, ks: 2, ame: false },
-      { tl: 40, ar: 31, d1r: 18, d1l: 4, d2r: 8,  rr: 10, mul: 2, dt1: 0, dt2: 0, ks: 1, ame: false },
-      { tl: 15, ar: 31, d1r: 25, d1l: 8, d2r: 12, rr: 14, mul: 1, dt1: 1, dt2: 0, ks: 2, ame: false },
-      { tl: 0,  ar: 31, d1r: 12, d1l: 3, d2r: 0,  rr: 8,  mul: 1, dt1: 0, dt2: 0, ks: 1, ame: false },
-    ],
-  },
-  {
-    id: 3,
-    name: 'BRASS ENSEMBLE',
-    alg: 5,
-    fb: 5,
-    ops: [
-      { tl: 38, ar: 24, d1r: 10, d1l: 2, d2r: 2, rr: 8,  mul: 1, dt1: 0, dt2: 0, ks: 1, ame: false },
-      { tl: 8,  ar: 20, d1r: 8,  d1l: 3, d2r: 1, rr: 6,  mul: 1, dt1: 4, dt2: 0, ks: 1, ame: false },
-      { tl: 12, ar: 22, d1r: 9,  d1l: 2, d2r: 2, rr: 7,  mul: 1, dt1: 1, dt2: 0, ks: 1, ame: false },
-      { tl: 0,  ar: 20, d1r: 6,  d1l: 2, d2r: 0, rr: 6,  mul: 1, dt1: 0, dt2: 0, ks: 1, ame: false },
-    ],
-  },
-  {
-    id: 4,
-    name: 'CRYSTAL BELL',
-    alg: 7,
-    fb: 0,
-    ops: [
-      { tl: 10, ar: 31, d1r: 10, d1l: 1, d2r: 4, rr: 8,  mul: 1,  dt1: 0, dt2: 0, ks: 1, ame: false },
-      { tl: 18, ar: 31, d1r: 14, d1l: 3, d2r: 6, rr: 10, mul: 3,  dt1: 2, dt2: 0, ks: 2, ame: false },
-      { tl: 22, ar: 31, d1r: 18, d1l: 5, d2r: 8, rr: 12, mul: 7,  dt1: 5, dt2: 0, ks: 2, ame: false },
-      { tl: 0,  ar: 31, d1r: 8,  d1l: 2, d2r: 2, rr: 6,  mul: 11, dt1: 1, dt2: 0, ks: 3, ame: false },
-    ],
-  },
-];
+import { FM_PRESET_TONES as PRESET_TONES } from '../core/fm/FmPresets';
 
 // YM2151 (OPM) アルゴリズムにおけるキャリア判定・変調関係・FM接続マトリクスは
 // src/core/fm/FmTone.ts (UI 非依存の純粋ロジック) に実装し再エクスポート済み。
@@ -1479,6 +1428,7 @@ export function FmToneEditor({
               onChangeNote={onChangeTestMidiNote}
               title="Play 4-Op FM Tone Preview"
             />
+
             {/* MMLに反映ボタン (onApplyToMml が設定されている場合のみ表示) */}
             {onApplyToMml && (
               <button
@@ -1671,6 +1621,8 @@ export function FmToneEditor({
         maxExpandedHeight={650}
         onApplyToMml={onApplyToMml ? handleApplyToMml : undefined}
       />
+
+
     </div>
   );
 }

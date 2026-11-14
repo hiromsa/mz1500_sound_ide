@@ -224,6 +224,9 @@ FlexboxおよびCSS Gridを活用し、解像度変化に追従するペイン�
     - `nextAvailableId`: 未使用IDの採番（最大ID+1、空なら1）。
     - 自動テスト: `src/utils/__tests__/mmlContextParser.test.ts`（vitest・16ケース）。ロジック検証スクリプト: `scripts/verify-mml-parser.mjs`（`node scripts/verify-mml-parser.mjs` で実行、全ケース自動アサート）。
   - 「編集...」系アクションは、右クリック行が定義ブロック外 (利用箇所・コメント等) の場合はそもそも表示されない（安全ガード）。
+- **キャレット位置による右ペイン自動切替 (`App.tsx` / `src/utils/mmlCaretParser.ts`)**:
+  - MMLエディタにフォーカスがあり、キャレットがマクロ定義ブロック (`@N = { ... }` / `@FMN = { ... }` / `@VEN = { ... }` / `@PEN = { ... }` / `@EPN = { ... }` / `@PSN = { ... }`) 内の行へ移動すると、右ペインのアクティブタブが対応するエディタ (`FM TONE` / `VOL ENV` / `PITCH ENV` / `P-SW`) に自動切替され、該当IDの定義内容がロードされる。
+  - 同一の定義ブロック内でのカーソル移動時は再切替・再ロードを抑止し、定義ブロックから別の行へ離れても切り替わったタブのまま維持される。
 - **各エディタ ⇔ MML の双方向連携（「▶ MMLに反映」ボタン）**:
   - FM TONE / VOL ENV / PITCH ENV / P-SW の各エディタヘッダーにエメラルド系の `▶ MMLに反映` ボタンを配置。クリックすると現在の編集内容をMMLコマンド定義に変換し、**対象 ID の定義有無で動作が変わる**。
     - **定義済み ID**: MML 内の該当定義ブロック (`@<種別><番号> = { ... }`) を現在の編集内容で**丸ごと置き換え**、該当箇所へ自動スクロール。
@@ -510,7 +513,7 @@ FlexboxおよびCSS Gridを活用し、解像度変化に追従するペイン�
 ### 3.4 FM TONE エディタ (`FmToneEditor.tsx`)
 右ペインの第2タブ（`FM TONE`）に配置。MZ-1500用拡張FM音源ボード「ACZ-8BS1MZ」（YM2151 / OPM）の4オペレータFM音色を視覚的かつ直感的に編集する高機能エディタ（タイトル: `FM TONE EDITOR`、サブバッジ: `YM2151(OPM) 4-OPERATOR FM`）。
 - **4.1 ヘッダー部（グローバル設定 & プリセット）**:
-  - **プリセット選択**: `E.PIANO 1`, `SLAP BASS`, `BRASS ENSEMBLE`, `CRYSTAL BELL` など実用的な音色をワンタッチロード。
+  - **プリセット選択 (`src/core/fm/FmPresets.ts`)**: `E.PIANO 1`, `SLAP BASS`, `BRASS ENSEMBLE`, `CRYSTAL BELL` に加え、`SINE WAVE`, `FM BASS`, `FM LEAD`, `FM STRINGS`, `2OP ORGAN`, `4OP SOFT PAD`, `FM PLUCK`, `SFX COIN` の計 12 音色をワンタッチロード。
   - **アルゴリズム (ALG 0〜7)**:
     - 8つのトグルボタンを横並びに配置。
     - **実機準拠の高精細オペレータ接続ブロック図（SVGアイコン）**:
@@ -724,6 +727,9 @@ FlexboxおよびCSS Gridを活用し、解像度変化に追従するペイン�
     - `KEYBINDINGS & SHORTCUTS`: VS Code / Sublime / Emacs 風キーバインドの切替機能。
     - `THEMES & SYNTAX COLORS`: エディタ配色のカスタマイズ、フォント変更。
     - `AUDIO & MIDI HARDWARE ROUTING`: 外部MIDIキーボード入力、オーディオ出力先デバイス選択。
+- **開発用ツール (`DEVELOPER TOOLS (開発用)` / `import.meta.env.DEV` 限定)**:
+  - 開発モード時のみ SETTINGS 最下部に配置（本番ビルドには含まれない）。
+  - `OPM (YM2151) 発音比較評価を開く (開発用)` ボタンから `OpmEvalPanel.tsx` モーダルを開き、本アプリ YM2151 (fmgen 移植版) と基準 OPM 実装 (`tetorica-fm2612` / `ymfm` WASM) の発音比較、波形重ね描画、相関/RMS メトリクス比較、および VOPM 互換 `.opm` ファイルの読込・試聴が行える。
 
 ---
 

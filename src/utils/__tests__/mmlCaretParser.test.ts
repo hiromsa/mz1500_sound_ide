@@ -271,4 +271,38 @@ describe('parseMmlCaretContext', () => {
       expect(parseMmlCaretContext(content, 1, content.length + 1).isTrackSpecLine).toBe(true);
     });
   });
+
+  describe('activeDefinition (キャレット行の定義ブロック判定)', () => {
+    it('単一行の @N / @FMN / @VEN / @PEN / @PSN 定義行を判定する', () => {
+      const content = [
+        '@1 = { 4, 6 }',
+        '@FM2 = { 1, 2 }',
+        '@VE3 = { 15, 12, 8 }',
+        '@PE4 = { 0, 2, -2 }',
+        '@PS5 = { 10, 20 }',
+        'P1 @VE3 c d e',
+      ].join('\n');
+
+      expect(parseMmlCaretContext(content, 1, 1).activeDefinition).toEqual({ kind: 'tone', id: 1 });
+      expect(parseMmlCaretContext(content, 2, 5).activeDefinition).toEqual({ kind: 'tone', id: 2 });
+      expect(parseMmlCaretContext(content, 3, 10).activeDefinition).toEqual({ kind: 'volEnv', id: 3 });
+      expect(parseMmlCaretContext(content, 4, 3).activeDefinition).toEqual({ kind: 'pitchEnv', id: 4 });
+      expect(parseMmlCaretContext(content, 5, 1).activeDefinition).toEqual({ kind: 'pitchSweep', id: 5 });
+      expect(parseMmlCaretContext(content, 6, 8).activeDefinition).toBeUndefined();
+    });
+
+    it('複数行にわたる定義ブロックの途中行でも判定する', () => {
+      const content = [
+        '@VE12 = {',
+        '  15, 12, | 8, 4',
+        '}',
+        'P1 c',
+      ].join('\n');
+
+      expect(parseMmlCaretContext(content, 1, 1).activeDefinition).toEqual({ kind: 'volEnv', id: 12 });
+      expect(parseMmlCaretContext(content, 2, 6).activeDefinition).toEqual({ kind: 'volEnv', id: 12 });
+      expect(parseMmlCaretContext(content, 3, 1).activeDefinition).toEqual({ kind: 'volEnv', id: 12 });
+      expect(parseMmlCaretContext(content, 4, 1).activeDefinition).toBeUndefined();
+    });
+  });
 });

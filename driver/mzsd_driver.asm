@@ -1414,7 +1414,7 @@ wa_fm1:
         ld      a,127
 wa_fm2:
         ld      c,a
-        ld      a,0x68
+        ld      a,0x70                  ; OP2 (C1) -> OPM レジスタ +10h (0x70)
         add     a,e
         call    write_fm
         ld      a,(ix+CH_TL+2)
@@ -1424,7 +1424,7 @@ wa_fm2:
         ld      a,127
 wa_fm3:
         ld      c,a
-        ld      a,0x70
+        ld      a,0x68                  ; OP3 (M2) -> OPM レジスタ +08h (0x68)
         add     a,e
         call    write_fm
         ld      a,(ix+CH_TL+3)
@@ -1763,9 +1763,21 @@ aft_op:
         pop     af
         ret
 
-; ---- レジスタ番号計算: a = b + op*8 + ch (b = ベース、e = op、d = ch)
+; ---- レジスタ番号計算: a = b + slot(op)*8 + ch (b = ベース、e = 論理op (0=M1,1=C1,2=M2,3=C2)、d = ch)
+;      OPM ハードウェアレジスタ順 (+00h=M1, +08h=M2, +10h=C1, +18h=C2) へ変換する
 aft_reg:
         ld      a,e
+        cp      1
+        jr      z,aft_reg_c1
+        cp      2
+        jr      z,aft_reg_m2
+        jr      aft_reg_calc
+aft_reg_c1:
+        ld      a,2
+        jr      aft_reg_calc
+aft_reg_m2:
+        ld      a,1
+aft_reg_calc:
         add     a,a
         add     a,a
         add     a,a

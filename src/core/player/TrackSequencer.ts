@@ -6,7 +6,7 @@
 import { BeepChip } from '../chips/BeepChip';
 import { ChipBank } from '../chips/ChipBank';
 import { DcsgChip } from '../chips/DcsgChip';
-import { fmKcKfForPitch, FM_PITCH_UNIT, writeFmToneRegisters } from './FmToneRegisters';
+import { FM_OP_REGISTER_SLOTS, fmKcKfForPitch, FM_PITCH_UNIT, writeFmToneRegisters } from './FmToneRegisters';
 import type { FmToneDef, MzsdSong } from './MzsdSong';
 import { MzsdOp, readInt16, readUInt16 } from './MzsdSong';
 
@@ -619,7 +619,7 @@ export class TrackSequencer {
       const trim = this.chips.getFmTrim(this.fmChannel);
       for (let op = 0; op < 4; op++) {
         const tl = Math.min(Math.max(this.fmToneLevels[op] + offset + trim, 0), 127);
-        this.chips.fm.setReg(0x60 + (op << 3) + this.fmChannel, tl);
+        this.chips.fm.setReg(0x60 + (FM_OP_REGISTER_SLOTS[op] << 3) + this.fmChannel, tl);
       }
     } else if (this.dcsg !== null) {
       if (this.isDcsgTone3 && this.noiseIntegrate !== 0) {

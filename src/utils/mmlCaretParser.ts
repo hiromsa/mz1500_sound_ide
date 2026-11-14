@@ -1,5 +1,6 @@
 import type { SoundEngineType } from './virtualSynth';
 import { buildMacroCommandPatternSource, buildMacroDefinitionLinePatternSource } from './mmlMacroDictionary';
+import { findDefinitionAt, findDefinitionBlocks, type MmlDefinitionKind } from './mmlContextParser';
 
 /**
  * MML キャレット位置の演奏コンテキスト (トラック名・音源・オクターブ・音量・各ID等)。
@@ -22,6 +23,11 @@ export interface MmlCaretContext {
   fmVolume: number;
   /** キャレット行が行頭トラック宣言行 (P1-F8 / N1-N2 / B1 等) か (仮想キーボード [MML INSERT] の有効条件) */
   isTrackSpecLine: boolean;
+  /** キャレット行が属するマクロ定義ブロック (@N / @FMN / @VEN / @PEN / @PSN = { ... }) の種別と ID */
+  activeDefinition?: {
+    kind: MmlDefinitionKind;
+    id: number;
+  };
 }
 
 /** トラックごとに保持される演奏状態 (キャレット位置までのコマンド適用結果) */
@@ -340,8 +346,10 @@ export function parseMmlCaretContext(content: string, lineNumber: number, column
   // キャレット行の行頭がトラック宣言か (仮想キーボード [MML INSERT] の有効条件)
   // 判定は行頭の宣言の有無のみで行うため、列で切り詰めた targetLines ではなく生の行を用いる
   const caretLineText = lines[lineNumber - 1] ?? '';
+  const activeDefBlock = findDefinitionAt(findDefinitionBlocks(content), lineNumber);
   return {
     ...snapshot,
     isTrackSpecLine: detectTrackSpecAtLineStart(stripLineComment(caretLineText)) !== null,
+    activeDefinition: activeDefBlock ? { kind: activeDefBlock.kind, id: activeDefBlock.id } : undefined,
   };
 }

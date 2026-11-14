@@ -42,13 +42,13 @@ describe('writeFmToneRegisters', () => {
     expect(writes.get(0x20 + 2)).toBe(0xdd);
     expect(state.algFb).toBe((3 << 3) | 5);
 
-    // OP3 の各レジスタ (チャンネル 2 = +0x10)
-    expect(writes.get(0x40 + 16 + 2)).toBe((1 << 7) | (5 << 4) | 14); // AME / DT1 / MUL
-    expect(writes.get(0x60 + 16 + 2)).toBe(45); // TL 基準値
-    expect(writes.get(0x80 + 16 + 2)).toBe((2 << 6) | 10); // KS / AR
-    expect(writes.get(0xa0 + 16 + 2)).toBe(11); // D1R
-    expect(writes.get(0xc0 + 16 + 2)).toBe((2 << 6) | 12); // DT2 / D2R
-    expect(writes.get(0xe0 + 16 + 2)).toBe((3 << 4) | 13); // D1L / RR
+    // OP3 (M2, index 2) の各レジスタ (OPM ハードウェアスロット 1 = +0x08、チャンネル 2 = +2)
+    expect(writes.get(0x40 + 8 + 2)).toBe((1 << 7) | (5 << 4) | 14); // AME / DT1 / MUL
+    expect(writes.get(0x60 + 8 + 2)).toBe(45); // TL 基準値
+    expect(writes.get(0x80 + 8 + 2)).toBe((2 << 6) | 10); // KS / AR
+    expect(writes.get(0xa0 + 8 + 2)).toBe(11); // D1R
+    expect(writes.get(0xc0 + 8 + 2)).toBe((2 << 6) | 12); // DT2 / D2R
+    expect(writes.get(0xe0 + 8 + 2)).toBe((3 << 4) | 13); // D1L / RR
 
     expect(state.toneLevels[2]).toBe(45);
   });

@@ -9,7 +9,13 @@
  */
 import type { FmToneData } from '../fm/FmTone';
 import { AudioFrameMixer, DefaultSampleRate } from '../player/AudioFrameMixer';
-import { fmKcKfForPitch, fmToneDataToParameters, FM_PITCH_UNIT, writeFmToneRegisters } from '../player/FmToneRegisters';
+import {
+  FM_OP_REGISTER_SLOTS,
+  fmKcKfForPitch,
+  fmToneDataToParameters,
+  FM_PITCH_UNIT,
+  writeFmToneRegisters,
+} from '../player/FmToneRegisters';
 import type { FrameDriver } from '../player/FrameDriver';
 import { FmToneParameterCount } from '../player/MzsdSong';
 import type { PsgOutputPlacement } from '../player/AudioFrameMixer';
@@ -347,7 +353,7 @@ export class KeyboardSoundEngine {
     for (let op = 0; op < 4; op++) {
       const muteExtra = options.opMuted?.[op] === true ? 127 : 0;
       const tl = Math.min(Math.max(state.toneLevels[op] + offset + muteExtra, 0), 127);
-      fm.setReg(0x60 + (op << 3) + channel, tl);
+      fm.setReg(0x60 + (FM_OP_REGISTER_SLOTS[op] << 3) + channel, tl);
     }
 
     const voice: FmVoice = {

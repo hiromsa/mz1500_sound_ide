@@ -45,6 +45,14 @@ import mz1500Logo from '../assets/mz1500logo.svg';
 
 type RightTab = 'track' | 'tone' | 'vol_envelope' | 'pitch_envelope' | 'pitch_sweep' | 'song_setup' | 'mml_tools' | 'settings';
 
+/** マクロ定義種別と右ペインの対応タブのマッピング */
+const DEFINITION_KIND_TO_RIGHT_TAB: Record<MmlDefinitionKind, RightTab> = {
+  tone: 'tone',
+  volEnv: 'vol_envelope',
+  pitchEnv: 'pitch_envelope',
+  pitchSweep: 'pitch_sweep',
+};
+
 /** コンパイル診断を PROBLEMS パネル用の項目へ変換する。 */
 function toCompileErrorItems(
   diagnostics: readonly MmlDiagnostic[],
@@ -223,6 +231,8 @@ function App() {
 
   // キャレット位置からの自動連動でロードされた直近のID (同一IDでの無駄な再ロード防止)
   const lastAutoLoadedIdsRef = useRef<{ voiceId?: number; volEnvId?: number; pitchEnvId?: number; pitchSweepId?: number }>({});
+  // 直近でキャレットが入っていた定義ブロック (同じ定義ブロック内でのカーソル移動による再切替/再ロード防止)
+  const lastActiveDefinitionRef = useRef<{ kind: MmlDefinitionKind; id: number } | null>(null);
 
   // MMLキャレット位置変更ハンドラ
   const handleCaretContextChange = useCallback((ctx?: MmlCaretContext) => {
@@ -230,6 +240,37 @@ function App() {
 
     // MMLペイン操作中 (focusedPane === 'mml') のみ右ペインのIDおよびプレビュー音高を自動追従
     if (focusedPane === 'mml') {
+      if (ctx.activeDefinition) {
+        const { kind, id } = ctx.activeDefinition;
+        const prevDef = lastActiveDefinitionRef.current;
+        if (!prevDef || prevDef.kind !== kind || prevDef.id !== id) {
+          lastActiveDefinitionRef.current = { kind, id };
+          setActiveRightTab(DEFINITION_KIND_TO_RIGHT_TAB[kind]);
+          const request = buildLoadRequest(id);
+          switch (kind) {
+            case 'tone':
+              lastAutoLoadedIdsRef.current.voiceId = id;
+              setLoadToneId(request);
+              break;
+            case 'volEnv':
+              lastAutoLoadedIdsRef.current.volEnvId = id;
+              setLoadVolEnvId(request);
+              break;
+            case 'pitchEnv':
+              lastAutoLoadedIdsRef.current.pitchEnvId = id;
+              setLoadPitchEnvId(request);
+              break;
+            case 'pitchSweep':
+              lastAutoLoadedIdsRef.current.pitchSweepId = id;
+              setLoadPitchSweepId(request);
+              break;
+          }
+        }
+        return;
+      }
+
+      lastActiveDefinitionRef.current = null;
+
       if (ctx.voiceId !== undefined && ctx.voiceId !== lastAutoLoadedIdsRef.current.voiceId) {
         lastAutoLoadedIdsRef.current.voiceId = ctx.voiceId;
         setLoadToneId(buildLoadRequest(ctx.voiceId));
@@ -1082,6 +1123,12 @@ function App() {
                   onChangePlaybackMode={(mode) => {
                     setPlaybackMode(mode);
                     appendLog(`[SETTINGS] Playback engine set to ${playbackModeLabel(mode)}.`);
+                  }}
+                  fmToneData={activeFmTone}
+                  testMidiNote={testMidiNote}
+                  onApplyFmTone={(nextTone) => {
+                    setActiveFmTone(nextTone);
+                    appendLog(`[SETTINGS/DEV] Applied FM tone "${nextTone.name || 'UNNAMED'}" from OPM eval panel.`);
                   }}
                 />
               )}

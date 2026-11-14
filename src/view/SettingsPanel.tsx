@@ -1,6 +1,13 @@
-import { Settings, Construction, Music, Keyboard, Volume2, Palette, Sparkles, Cpu, Info, Heart } from 'lucide-react';
+import React, { Suspense, useState } from 'react';
+import { Settings, Construction, Music, Keyboard, Volume2, Palette, Sparkles, Cpu, Info, Heart, ArrowLeftRight, FlaskConical } from 'lucide-react';
 import { AudioEngineMode } from '../core/player/AudioEngine';
 import { APP_DISPLAY_VERSION, APP_COMMIT_HASH, APP_COPYRIGHT, APP_NAME } from '../config/version';
+import type { FmToneData } from '../core/fm/FmTone';
+import { FM_PRESET_TONES } from '../core/fm/FmPresets';
+
+const LazyOpmEvalPanel = import.meta.env.DEV
+  ? React.lazy(() => import('./dev/OpmEvalPanel').then(m => ({ default: m.OpmEvalPanel })))
+  : null;
 
 interface SettingsPanelProps {
   onGoToSongSetup?: () => void;
@@ -9,6 +16,12 @@ interface SettingsPanelProps {
   playbackMode?: AudioEngineMode;
   /** 演奏エンジン切替を反映する。 */
   onChangePlaybackMode?: (mode: AudioEngineMode) => void;
+  /** 開発用 OPM 比較評価の対象音色。 */
+  fmToneData?: FmToneData;
+  /** 開発用 OPM 比較評価のテストノート番号。 */
+  testMidiNote?: number;
+  /** 開発用 OPM 比較評価から音色を適用するコールバック。 */
+  onApplyFmTone?: (tone: FmToneData) => void;
 }
 
 /** 演奏エンジンの選択肢 (表示名 + 説明)。 */
@@ -29,7 +42,8 @@ const playbackEngineOptions: ReadonlyArray<{
   },
 ];
 
-export function SettingsPanel({ onGoToSongSetup, onOpenAbout, playbackMode, onChangePlaybackMode }: SettingsPanelProps) {
+export function SettingsPanel({ onGoToSongSetup, onOpenAbout, playbackMode, onChangePlaybackMode, fmToneData, testMidiNote, onApplyFmTone }: SettingsPanelProps) {
+  const [isOpmEvalOpen, setIsOpmEvalOpen] = useState(false);
   return (
     <div className="flex flex-col h-full bg-[#1E1E1E] p-5 overflow-y-auto font-mono text-xs select-none text-zinc-300">
       {/* 設定ヘッダー */}
@@ -206,7 +220,46 @@ export function SettingsPanel({ onGoToSongSetup, onOpenAbout, playbackMode, onCh
             </button>
           )}
         </div>
+
+        {/* 開発用ツール (DEV ONLY) */}
+        {import.meta.env.DEV && LazyOpmEvalPanel && (
+          <div className="p-4 rounded-lg bg-[#242018] border border-amber-500/30 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <FlaskConical className="w-4 h-4 text-amber-400" />
+                <span className="font-bold text-amber-300 text-xs">DEVELOPER TOOLS (開発用)</span>
+              </div>
+              <span className="text-[9px] px-2 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-500/40 font-mono">
+                DEV ONLY
+              </span>
+            </div>
+            <p className="text-[11px] text-zinc-400 font-sans leading-relaxed">
+              開発・検証用のツールです（本番ビルドには含まれません）。本アプリの YM2151 (fmgen ベース) と基準 OPM (ymfm WASM) の発音比較や、.opm ファイルの読み込み検証を行えます。
+            </p>
+            <button
+              onClick={() => setIsOpmEvalOpen(true)}
+              className="h-7 px-3 rounded bg-amber-950/60 hover:bg-amber-900/60 text-amber-300 border border-amber-500/40 hover:border-amber-400 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+              title="[開発用] 本アプリ (fmgen) と 基準 OPM (ymfm) の発音を比較評価"
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5" />
+              <span>OPM (YM2151) 発音比較評価を開く (開発用)</span>
+            </button>
+          </div>
+        )}
       </div>
+
+      {import.meta.env.DEV && LazyOpmEvalPanel && isOpmEvalOpen && (
+        <Suspense fallback={null}>
+          <LazyOpmEvalPanel
+            toneData={fmToneData ?? FM_PRESET_TONES[0]}
+            midiNote={testMidiNote ?? 60}
+            onApplyTone={(nextTone) => {
+              onApplyFmTone?.(nextTone);
+            }}
+            onClose={() => setIsOpmEvalOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

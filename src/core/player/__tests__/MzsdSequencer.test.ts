@@ -279,10 +279,10 @@ describe('FM sequencer', () => {
     const sequencer = new MzsdSequencer(MzsdSong.parse(builder.build()), chips, false);
 
     sequencer.tick(); // TONE / NOTE まで連続実行 (v15 → 音量オフセット 0)
-    expect(chips.fm.tryGetRegister(0x60)?.value).toBe(20);
-    expect(chips.fm.tryGetRegister(0x68)?.value).toBe(45);
-    expect(chips.fm.tryGetRegister(0x70)?.value).toBe(0);
-    expect(chips.fm.tryGetRegister(0x78)?.value).toBe(60);
+    expect(chips.fm.tryGetRegister(0x60)?.value).toBe(20); // OP1 (M1) -> +00h
+    expect(chips.fm.tryGetRegister(0x68)?.value).toBe(0);  // OP3 (M2) -> +08h
+    expect(chips.fm.tryGetRegister(0x70)?.value).toBe(45); // OP2 (C1) -> +10h
+    expect(chips.fm.tryGetRegister(0x78)?.value).toBe(60); // OP4 (C2) -> +18h
   });
 
   it('clamps the per-operator TL when the volume offset exceeds 127', () => {
