@@ -4,6 +4,8 @@
  * (tetorica-fm2612 / BSD-3-Clause 由来の音色を含む) を収録する。
  */
 import type { FmToneData, OperatorParams } from './FmTone';
+import { getPublishedWorkbenchPresets, type GmWorkbenchCatalog, type GmWorkbenchItem } from './GmWorkbench';
+import gmWorkbenchCatalogJson from './gmWorkbenchCatalog.json';
 
 function op(
   ar: number,
@@ -21,7 +23,7 @@ function op(
   return { ar, d1r, d2r, rr, d1l, tl, ks, mul, dt1, dt2, ame };
 }
 
-export const FM_PRESET_TONES: FmToneData[] = [
+export const BASE_FM_PRESET_TONES: FmToneData[] = [
   {
     id: 1,
     name: 'E.PIANO 1',
@@ -168,3 +170,15 @@ export const FM_PRESET_TONES: FmToneData[] = [
     ],
   },
 ];
+
+const catalogItems = (gmWorkbenchCatalogJson as GmWorkbenchCatalog).items ?? [];
+
+/**
+ * 標準プリセット + ワークベンチで「作業済み (done) かつ プリセットON」にした音色を返す。
+ */
+export function getEffectiveFmPresetTones(overrideItems?: readonly GmWorkbenchItem[]): FmToneData[] {
+  const sourceItems = overrideItems ?? catalogItems;
+  return [...BASE_FM_PRESET_TONES, ...getPublishedWorkbenchPresets(sourceItems)];
+}
+
+export const FM_PRESET_TONES: FmToneData[] = getEffectiveFmPresetTones();

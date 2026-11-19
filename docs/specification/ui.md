@@ -542,6 +542,16 @@ FlexboxおよびCSS Gridを活用し、解像度変化に追従するペイン�
     - 出力は `virtualSynth` 経由 (`engine: 'fm'`) で `KeyboardSoundEngine` (独自 `ChipBank` + FM 8ch マルチボイス) へ委譲され、`KeyboardAudioOutput` (10ms pump / 目標 2048 frames ≒ 43ms バッファ + デクリック機構の AudioWorklet) から再生される。
     - **[M] Mute / [S] Solo** はミュート対象 OP の TL +127 (実質ミュート) 書き込みで表現。
     - STOP 押下でキーオフ。以降の減衰は音色の RR に従い OPM 内蔵 EG が自然に再生する。
+  - **WAV ドラッグ＆ドロップ FM 音色推定 (`WavToneAnalyzer.ts` / `FmToneEstimator.ts` / `fmToneEstimator.worker.ts` / `WavToneImportModal.tsx`)**:
+    - `FM TONE` エディタ全体への `.wav` ファイルドラッグ＆ドロップ、またはヘッダー部の `.wav 推定` ボタンによるファイル選択に対応。
+    - ブラウザ標準の `AudioContext.decodeAudioData()` でデコード後、ステレオ逆相保護付きモノラル化・ピッチ (`f0`)・dB 音量エンベロープ軌跡・短時間スペクトル軌跡を走査し、①立ち上がりの倍音と継続時間 (`attackHarmonicDurationMs`)、②発音中の定常倍音（マルチフレーム平均）、③音量減衰とリリース減衰率 (dB/sec) の3フェーズ特徴量を抽出。
+    - Web Worker 上で内蔵 `Ym2151` 合成を用い、①キャリア音量エンベロープの最小二乗フィッティング、②発音中の定常倍音骨格探索、③立ち上がりの倍音と継続時間 (`D1R` 逆算・初期ブースト不変式 `TL + 4*D1L = TL_body`・アタック専用ペア) の付加、④リリース中に音色を変化させず音量のみ減衰させる制約 (`D2R = 0`, 低 `RR`) の下で全体微調整を行い、YM2151 音色候補（上位3件・類似度 % 表示）を推定する。
+    - モーダル上で **原音 (WAV) / 推定 FM の比較試聴**、**エンベロープ解釈切替（自動判定 / 減衰音 Decay / 持続音 Sustain）**、**Key Off 境界位置調整**、**Release Rate (RR) 微調整スライダー（音色を維持したまま音量リリース速度のみ変更）** を行い、納得した候補をワンクリックでエディタへ反映可能。
+  - **GM 128 + パーカッション 61 プリセット工房 (`GmWorkbench.ts` / `gmWorkbenchCatalog.json` / `GmPresetWorkbenchModal.tsx`, 開発環境限定)**:
+    - 開発サーバー (`npm run dev`) 稼働時のみヘッダー部に `GMプリセット工房` ボタンを表示。
+    - 一括自動推定済みの GM 128音色 + パーカッション 61音色（計189音色）を一覧管理し、各音色ごとに **作業状態 (`未` / `済`)** と **プリセットスイッチ (`ON` / `OFF`, 既定 `ON`)** を管理。
+    - オリジナル WAV と FM 音色の比較試聴（連続比較 `WAV → FM` 含む）を行いながら 4オペレータの全パラメータを直接編集でき、変更は `localStorage` と開発サーバー経由で `src/core/fm/gmWorkbenchCatalog.json` へ自動保存される。
+    - **`作業済み (done)` かつ `プリセットON (presetEnabled: true)` の音色のみ** が `getEffectiveFmPresetTones()` 経由で IDE のプリセット一覧（`+ GM確定` セレクト）に公開される。
 
 - **4.2 オペレータ編集部（OP1〜OP4）**:
   - 4つのオペレータを**2×2のグリッド配置**で表示（上段: `OP1`, `OP2` / 下段: `OP3`, `OP4`）。

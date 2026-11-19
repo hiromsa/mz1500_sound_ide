@@ -1,10 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
-import { 
-  ChevronUp, 
-  ChevronDown, 
-  Copy, 
-  ClipboardPaste, 
-  AudioWaveform
+import {
+  ChevronUp,
+  ChevronDown,
+  Copy,
+  ClipboardPaste,
+  AudioWaveform,
+  FileAudio,
+  SlidersHorizontal
 } from 'lucide-react';
 
 // ==========================================
@@ -24,7 +26,14 @@ import { DefinitionIdInput } from './DefinitionIdInput';
 import { TestNoteButton } from './components/TestNoteButton';
 import { virtualSynth } from '../utils/virtualSynth';
 import { MmlLiveDock } from './MmlLiveDock';
-import { FM_PRESET_TONES as PRESET_TONES } from '../core/fm/FmPresets';
+import {
+  BASE_FM_PRESET_TONES,
+  FM_PRESET_TONES as PRESET_TONES,
+  getEffectiveFmPresetTones,
+} from '../core/fm/FmPresets';
+import type { GmWorkbenchItem } from '../core/fm/GmWorkbench';
+import { WavToneImportModal } from './fm/WavToneImportModal';
+import { GmPresetWorkbenchModal } from './fm/GmPresetWorkbenchModal';
 
 // YM2151 (OPM) アルゴリズムにおけるキャリア判定・変調関係・FM接続マトリクスは
 // src/core/fm/FmTone.ts (UI 非依存の純粋ロジック) に実装し再エクスポート済み。
@@ -721,7 +730,7 @@ function SpinInput({ label, value, min, max, onChange }: SpinInputProps) {
       <span className="text-zinc-500 text-[10px] mb-1 font-medium select-none">
         {label}
       </span>
-      <div 
+      <div
         className="w-full flex items-stretch h-7 rounded bg-[#222222] border border-[#3C3C3C] overflow-hidden focus-within:border-[#00A8FF] transition-colors shadow-inner"
       >
         {/* 数値テキストボックス (直接入力時は absolute モード) */}
@@ -820,13 +829,12 @@ function OperatorPanel({
   return (
     <div
       onClick={handlePanelClick}
-      className={`rounded-lg border flex flex-col justify-between p-3.5 transition-all text-xs font-mono relative cursor-pointer select-none ${
-        isSelected
-          ? 'bg-[#181d2a] border-cyan-400 ring-1 ring-cyan-400/50 shadow-[0_0_12px_rgba(6,182,212,0.2)]'
-          : isCarrier
+      className={`rounded-lg border flex flex-col justify-between p-3.5 transition-all text-xs font-mono relative cursor-pointer select-none ${isSelected
+        ? 'bg-[#181d2a] border-cyan-400 ring-1 ring-cyan-400/50 shadow-[0_0_12px_rgba(6,182,212,0.2)]'
+        : isCarrier
           ? 'bg-[#2D2D2D] border-[#484848] hover:border-[#606060]'
           : 'bg-[#2D2D2D] border-[#3C3C3C] hover:border-[#555555]'
-      } ${isMuted ? 'opacity-40' : ''}`}
+        } ${isMuted ? 'opacity-40' : ''}`}
     >
       {/* オペレータヘッダー */}
       <div className="flex items-center justify-between pb-2.5 border-b border-[#3C3C3C] mb-2.5">
@@ -839,11 +847,10 @@ function OperatorPanel({
               const isMulti = e.shiftKey || e.ctrlKey || e.metaKey;
               onSelect(isMulti);
             }}
-            className={`text-[9px] px-2 py-0.5 rounded font-semibold tracking-wide border transition-all flex items-center gap-1 cursor-pointer ${
-              isSelected
-                ? 'bg-cyan-950 text-cyan-300 border-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.3)]'
-                : 'bg-zinc-800/80 text-zinc-400 border-white/10 hover:text-zinc-200 hover:bg-zinc-700'
-            }`}
+            className={`text-[9px] px-2 py-0.5 rounded font-semibold tracking-wide border transition-all flex items-center gap-1 cursor-pointer ${isSelected
+              ? 'bg-cyan-950 text-cyan-300 border-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.3)]'
+              : 'bg-zinc-800/80 text-zinc-400 border-white/10 hover:text-zinc-200 hover:bg-zinc-700'
+              }`}
             title={isSelected ? "Click to deselect | Shift/Ctrl + Click: Multi-select" : "Click to select | Shift/Ctrl + Click: Multi-select"}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-cyan-400 animate-pulse' : 'bg-zinc-500'}`} />
@@ -855,11 +862,10 @@ function OperatorPanel({
           </span>
           {/* キャリア / モジュレータ 役割バッジ */}
           <span
-            className={`text-[9px] px-2 py-0.5 rounded-full font-medium tracking-wide ${
-              isCarrier
-                ? 'bg-[#3A3A3A] text-zinc-100'
-                : 'bg-[#222222] text-zinc-400'
-            }`}
+            className={`text-[9px] px-2 py-0.5 rounded-full font-medium tracking-wide ${isCarrier
+              ? 'bg-[#3A3A3A] text-zinc-100'
+              : 'bg-[#222222] text-zinc-400'
+              }`}
           >
             {isCarrier ? 'CARRIER [OUT]' : 'MODULATOR'}
           </span>
@@ -870,11 +876,10 @@ function OperatorPanel({
           {/* Mute トグル (アクティブ時のみ赤点灯) */}
           <button
             onClick={onToggleMute}
-            className={`w-6 h-6 rounded text-xs font-bold border transition-colors cursor-pointer flex items-center justify-center ${
-              isMuted
-                ? 'bg-[#3A3A3A] text-red-400 border-red-500/60 shadow-xs'
-                : 'bg-[#383838] text-zinc-400 border-[#484848] hover:text-zinc-200 hover:bg-[#444444]'
-            }`}
+            className={`w-6 h-6 rounded text-xs font-bold border transition-colors cursor-pointer flex items-center justify-center ${isMuted
+              ? 'bg-[#3A3A3A] text-red-400 border-red-500/60 shadow-xs'
+              : 'bg-[#383838] text-zinc-400 border-[#484848] hover:text-zinc-200 hover:bg-[#444444]'
+              }`}
             title="Mute this operator in preview"
           >
             M
@@ -883,11 +888,10 @@ function OperatorPanel({
           {/* Solo トグル (アクティブ時のみクリアブルー点灯) */}
           <button
             onClick={onToggleSolo}
-            className={`w-6 h-6 rounded text-xs font-bold border transition-colors cursor-pointer flex items-center justify-center ${
-              isSolo
-                ? 'bg-[#00A8FF]/20 text-[#00A8FF] border-[#00A8FF] shadow-xs font-bold'
-                : 'bg-[#383838] text-zinc-400 border-[#484848] hover:text-zinc-200 hover:bg-[#444444]'
-            }`}
+            className={`w-6 h-6 rounded text-xs font-bold border transition-colors cursor-pointer flex items-center justify-center ${isSolo
+              ? 'bg-[#00A8FF]/20 text-[#00A8FF] border-[#00A8FF] shadow-xs font-bold'
+              : 'bg-[#383838] text-zinc-400 border-[#484848] hover:text-zinc-200 hover:bg-[#444444]'
+              }`}
             title="Solo this operator in preview"
           >
             S
@@ -907,11 +911,10 @@ function OperatorPanel({
           <button
             onClick={onPaste}
             disabled={!canPaste}
-            className={`px-2 h-6 rounded text-xs border transition-colors flex items-center gap-1 ${
-              canPaste
-                ? 'bg-[#383838] text-[#00A8FF] border-[#00A8FF]/50 hover:bg-[#444444] cursor-pointer'
-                : 'bg-[#222222] text-zinc-600 border-[#333333] cursor-not-allowed'
-            }`}
+            className={`px-2 h-6 rounded text-xs border transition-colors flex items-center gap-1 ${canPaste
+              ? 'bg-[#383838] text-[#00A8FF] border-[#00A8FF]/50 hover:bg-[#444444] cursor-pointer'
+              : 'bg-[#222222] text-zinc-600 border-[#333333] cursor-not-allowed'
+              }`}
             title="Paste copied parameters"
           >
             <ClipboardPaste className="w-3 h-3" />
@@ -1101,6 +1104,10 @@ export interface FmToneEditorProps {
   testMidiNote?: number;
   /** テストノート変更コールバック */
   onChangeTestMidiNote?: (note: number) => void;
+  /** 外部からの音色注入（version が変化した時のみ内部 state を更新） */
+  externalTone?: { tone: FmToneData; version: number } | null;
+  /** 埋め込みモード (ワークベンチ内表示用: ヘッダー・プリセット行・MMLドックを省略) */
+  embedded?: boolean;
 }
 
 export function FmToneEditor({
@@ -1110,14 +1117,46 @@ export function FmToneEditor({
   onApplyToMml,
   testMidiNote,
   onChangeTestMidiNote,
+  externalTone,
+  embedded = false,
 }: FmToneEditorProps = {}) {
   // 現在編集中の音色データ (NAME は未設定の空文字で開始: プリセットは参考値としてのみ使用する)
-  const [toneData, setToneData] = useState<FmToneData>({ ...PRESET_TONES[0], name: '' });
+  const [toneData, setToneData] = useState<FmToneData>(() =>
+    externalTone ? externalTone.tone : { ...PRESET_TONES[0], name: '' }
+  );
+  const [isWorkbenchOpen, setIsWorkbenchOpen] = useState(false);
+  const [workbenchOverrideItems, setWorkbenchOverrideItems] = useState<GmWorkbenchItem[] | undefined>(undefined);
 
-  // 音色データ変更時に外部通知
+  const lastExternalVersionRef = useRef<number | null>(externalTone?.version ?? null);
+  const skipNextNotifyRef = useRef(Boolean(externalTone));
+  const onChangeToneDataRef = useRef(onChangeToneData);
   useEffect(() => {
-    onChangeToneData?.(toneData);
-  }, [toneData, onChangeToneData]);
+    onChangeToneDataRef.current = onChangeToneData;
+  });
+
+  useEffect(() => {
+    if (!externalTone) return;
+    if (lastExternalVersionRef.current !== externalTone.version) {
+      lastExternalVersionRef.current = externalTone.version;
+      skipNextNotifyRef.current = true;
+      setToneData(externalTone.tone);
+    }
+  }, [externalTone]);
+
+  const publishedGmPresets = useMemo(
+    () =>
+      getEffectiveFmPresetTones(workbenchOverrideItems).slice(BASE_FM_PRESET_TONES.length),
+    [workbenchOverrideItems]
+  );
+
+  // 音色データ変更時に外部通知 (onChangeToneData 参照変化での無限ループを防止)
+  useEffect(() => {
+    if (skipNextNotifyRef.current) {
+      skipNextNotifyRef.current = false;
+      return;
+    }
+    onChangeToneDataRef.current?.(toneData);
+  }, [toneData]);
 
   // アクティブ MML 全文の最新値 (ロードリクエスト処理内で参照するため ref でも保持)
   const mmlSourceRef = useRef(mmlSource);
@@ -1190,6 +1229,39 @@ export function FmToneEditor({
   /** 発音中の試聴ノート (キーオフ対象の追跡用)。 */
   const previewNoteRef = useRef<number | null>(null);
 
+  // WAV ドラッグ＆ドロップ音色推定ステート
+  const [isDragOverWav, setIsDragOverWav] = useState<boolean>(false);
+  const [pendingWavFile, setPendingWavFile] = useState<File | null>(null);
+  const wavInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleWavFileSelected = (file: File | null | undefined) => {
+    if (!file) return;
+    setPendingWavFile(file);
+  };
+
+  const handleDragOverWav = (e: React.DragEvent<HTMLDivElement>) => {
+    if (e.dataTransfer.types.includes('Files')) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      if (!isDragOverWav) setIsDragOverWav(true);
+    }
+  };
+
+  const handleDragLeaveWav = (e: React.DragEvent<HTMLDivElement>) => {
+    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    setIsDragOverWav(false);
+  };
+
+  const handleDropWav = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragOverWav(false);
+    const files = Array.from(e.dataTransfer.files);
+    const wav = files.find((f) => f.name.toLowerCase().endsWith('.wav') || f.type.includes('wav') || f.type.startsWith('audio/'));
+    if (wav) {
+      handleWavFileSelected(wav);
+    }
+  };
+
   // アルゴリズム変更
   const setAlg = (alg: number) => {
     setToneData(prev => ({ ...prev, alg }));
@@ -1225,8 +1297,8 @@ export function FmToneEditor({
   // mode === 'absolute': 直接入力やプリセット等。指定された新しい値そのものを適用
   // mode === 'relative': 上下ボタンやドラッグ等。操作元OPの差分(delta)を他の選択中OPへ相対的に適用
   const updateOperator = (
-    opIdx: number, 
-    patch: Partial<OperatorParams>, 
+    opIdx: number,
+    patch: Partial<OperatorParams>,
     mode: 'relative' | 'absolute' = 'relative'
   ) => {
     setToneData(prev => {
@@ -1267,7 +1339,7 @@ export function FmToneEditor({
               if (delta !== undefined && typeof updatedOther[key] === 'number') {
                 const limits = PARAM_LIMITS[key];
                 const currentVal = prev.ops[idx][key] as number;
-                const nextVal = limits 
+                const nextVal = limits
                   ? Math.max(limits.min, Math.min(limits.max, currentVal + delta))
                   : currentVal + delta;
                 (updatedOther as Record<keyof OperatorParams, unknown>)[key] = nextVal;
@@ -1378,9 +1450,37 @@ export function FmToneEditor({
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#090a0f] p-3.5 overflow-y-auto font-mono text-zinc-300 gap-3">
-      {/* 1. Bento Card: ヘッダー・プリセット・試聴 (Linear Transport Style) */}
-      <div className="flex flex-col gap-2.5 bg-[#12131a] p-3 rounded-lg border border-white/[0.08] shrink-0 shadow-xs">
+    <div
+      className={
+        embedded
+          ? 'relative flex flex-col font-mono text-zinc-300 gap-3'
+          : 'relative flex flex-col h-full bg-[#090a0f] p-3.5 overflow-y-auto font-mono text-zinc-300 gap-3'
+      }
+      onDragOver={embedded ? undefined : handleDragOverWav}
+      onDragLeave={embedded ? undefined : handleDragLeaveWav}
+      onDrop={embedded ? undefined : handleDropWav}
+    >
+      {!embedded && (
+        <>
+          <input
+            ref={wavInputRef}
+            type="file"
+            accept=".wav,audio/wav,audio/*"
+            className="hidden"
+            onChange={(e) => {
+              handleWavFileSelected(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+          {isDragOverWav && (
+            <div className="pointer-events-none absolute inset-2 z-40 rounded-lg border-2 border-dashed border-[#00A8FF] bg-[#00A8FF]/10 backdrop-blur-[1px] flex flex-col items-center justify-center gap-2 text-[#00A8FF]">
+              <FileAudio className="w-8 h-8" />
+              <span className="text-sm font-bold">WAV ファイルをドロップして FM 音色を推定</span>
+              <span className="text-[11px] text-zinc-300">ピッチ・スペクトル・エンベロープを解析して YM2151 パラメータへ近似します</span>
+            </div>
+          )}
+          {/* 1. Bento Card: ヘッダー・プリセット・試聴 (Linear Transport Style) */}
+          <div className="flex flex-col gap-2.5 bg-[#12131a] p-3 rounded-lg border border-white/[0.08] shrink-0 shadow-xs">
         {/* 1行目: [左] アイコン + タイトル + バッジ + [縦区切り] + @ID入力 + NAME入力  ---- [右] テスト発音 + MML反映 */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -1418,8 +1518,28 @@ export function FmToneEditor({
             </div>
           </div>
 
-          {/* プレビュー試聴ボタン & MMLに反映ボタン */}
+          {/* プレビュー試聴ボタン & WAV推定 & MMLに反映ボタン */}
           <div className="flex items-center gap-2">
+            {import.meta.env.DEV && (
+              <button
+                onClick={() => setIsWorkbenchOpen(true)}
+                className="h-6 px-2.5 rounded bg-indigo-950/60 hover:bg-indigo-900/70 text-indigo-300 border border-indigo-500/40 hover:border-indigo-400 font-medium transition-colors flex items-center gap-1 text-[11px] cursor-pointer"
+                title="GM 128 + パーカッション 61 音色の自動取り込み・聞き比べ調整・プリセット管理工房を開く"
+              >
+                <SlidersHorizontal className="w-3 h-3" />
+                <span>GMプリセット工房</span>
+              </button>
+            )}
+
+            <button
+              onClick={() => wavInputRef.current?.click()}
+              className="h-6 px-2.5 rounded bg-cyan-950/50 hover:bg-cyan-900/60 text-cyan-300 border border-cyan-500/40 hover:border-cyan-400 font-medium transition-colors flex items-center gap-1 text-[11px] cursor-pointer"
+              title="WAV ファイルを選択または画面へドラッグ＆ドロップして FM 音色を推定"
+            >
+              <FileAudio className="w-3 h-3" />
+              <span>.wav 推定</span>
+            </button>
+
             <TestNoteButton
               isPlaying={isPlaying}
               onPlay={(note) => playPreviewTone(note)}
@@ -1448,8 +1568,8 @@ export function FmToneEditor({
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
           <div className="flex items-center gap-2 text-xs">
             <span className="text-zinc-500 text-[10px] font-medium shrink-0">PRESET:</span>
-            <div className="flex flex-wrap gap-1">
-              {PRESET_TONES.map(p => (
+            <div className="flex flex-wrap items-center gap-1">
+              {BASE_FM_PRESET_TONES.map(p => (
                 <button
                   key={p.id}
                   onClick={() => handleApplyPreset(p)}
@@ -1459,10 +1579,33 @@ export function FmToneEditor({
                   {p.name}
                 </button>
               ))}
+              {publishedGmPresets.length > 0 && (
+                <select
+                  value=""
+                  onChange={(e) => {
+                    const id = Number(e.target.value);
+                    const found = publishedGmPresets.find((p) => p.id === id);
+                    if (found) handleApplyPreset(found);
+                  }}
+                  className="h-5 px-2 rounded bg-emerald-950/60 hover:bg-emerald-900/70 text-emerald-300 border border-emerald-500/40 text-[10px] font-medium cursor-pointer"
+                  title="作業済み＆プリセットONの確定GMプリセットを選択"
+                >
+                  <option value="" disabled>
+                    + GM確定 ({publishedGmPresets.length})
+                  </option>
+                  {publishedGmPresets.map((p) => (
+                    <option key={p.id} value={p.id} className="bg-zinc-900 text-zinc-200">
+                      {p.name} (ALG {p.alg})
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
         </div>
       </div>
+        </>
+      )}
 
       {/* 2. Bento Card: アルゴリズム (ALG 0〜7) & フィードバック (FB 0〜7) */}
       <div className="bg-[#12131a] p-3 rounded-lg border border-white/[0.08] shrink-0 flex flex-wrap items-center justify-between gap-4 shadow-xs">
@@ -1481,19 +1624,17 @@ export function FmToneEditor({
                 <button
                   key={algNum}
                   onClick={() => setAlg(algNum)}
-                  className={`flex flex-col items-center justify-between p-1 rounded-md border transition-all cursor-pointer shrink-0 ${
-                    active
-                      ? 'bg-[#181d2a] border-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.25)] ring-1 ring-cyan-400/40'
-                      : 'bg-[#0c0d12] border-white/[0.06] opacity-70 hover:opacity-100 hover:border-white/20 hover:bg-zinc-900/60'
-                  }`}
+                  className={`flex flex-col items-center justify-between p-1 rounded-md border transition-all cursor-pointer shrink-0 ${active
+                    ? 'bg-[#181d2a] border-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.25)] ring-1 ring-cyan-400/40'
+                    : 'bg-[#0c0d12] border-white/[0.06] opacity-70 hover:opacity-100 hover:border-white/20 hover:bg-zinc-900/60'
+                    }`}
                   title={`Select Algorithm ${algNum}`}
                 >
                   <span
-                    className={`text-xs font-mono font-bold mb-0.5 px-1.5 py-0.2 rounded transition-colors ${
-                      active
-                        ? 'bg-cyan-950 text-cyan-300 border border-cyan-500/50'
-                        : 'text-zinc-400'
-                    }`}
+                    className={`text-xs font-mono font-bold mb-0.5 px-1.5 py-0.2 rounded transition-colors ${active
+                      ? 'bg-cyan-950 text-cyan-300 border border-cyan-500/50'
+                      : 'text-zinc-400'
+                      }`}
                   >
                     {algNum}
                   </span>
@@ -1527,11 +1668,10 @@ export function FmToneEditor({
                 <button
                   key={v}
                   onClick={() => setFb(v)}
-                  className={`w-4 h-4 rounded text-[8px] font-bold border transition-colors ${
-                    toneData.fb === v
-                      ? 'bg-cyan-500 text-slate-950 border-cyan-300'
-                      : 'bg-zinc-900 text-zinc-500 border-white/[0.04] hover:text-zinc-300'
-                  }`}
+                  className={`w-4 h-4 rounded text-[8px] font-bold border transition-colors ${toneData.fb === v
+                    ? 'bg-cyan-500 text-slate-950 border-cyan-300'
+                    : 'bg-zinc-900 text-zinc-500 border-white/[0.04] hover:text-zinc-300'
+                    }`}
                 >
                   {v}
                 </button>
@@ -1613,15 +1753,45 @@ export function FmToneEditor({
         </div>
       </div>
 
-      {/* 5. ボトムドック: MML チラ見せ & 展開編集 (LIVE MML DOCK) */}
-      <MmlLiveDock
-        title="FM TONE MML"
-        code={generateMmlSnippet()}
-        defaultExpandedHeight={340}
-        maxExpandedHeight={650}
-        onApplyToMml={onApplyToMml ? handleApplyToMml : undefined}
-      />
+      {!embedded && (
+        <>
+          {/* 5. ボトムドック: MML チラ見せ & 展開編集 (LIVE MML DOCK) */}
+          <MmlLiveDock
+            title="FM TONE MML"
+            code={generateMmlSnippet()}
+            defaultExpandedHeight={340}
+            maxExpandedHeight={650}
+            onApplyToMml={onApplyToMml ? handleApplyToMml : undefined}
+          />
 
+          {pendingWavFile && (
+            <WavToneImportModal
+              file={pendingWavFile}
+              onApplyTone={(nextTone) => {
+                setToneData((prev) => ({
+                  ...nextTone,
+                  id: prev.id,
+                  name: prev.name.trim() ? prev.name : nextTone.name,
+                }));
+              }}
+              onClose={() => setPendingWavFile(null)}
+            />
+          )}
+
+          {isWorkbenchOpen && (
+            <GmPresetWorkbenchModal
+              onClose={() => setIsWorkbenchOpen(false)}
+              onCatalogUpdated={(nextItems) => setWorkbenchOverrideItems(nextItems)}
+              onLoadToEditor={(nextTone) => {
+                setToneData((prev) => ({
+                  ...nextTone,
+                  id: prev.id,
+                }));
+              }}
+            />
+          )}
+        </>
+      )}
 
     </div>
   );

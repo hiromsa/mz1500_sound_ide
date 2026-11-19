@@ -30,3 +30,6 @@ tools/cs-probe/out/
 
 # vitest json reporter output
 .vitest/
+
+# Local GM preset workbench WAVs (not included in git/dist)
+.workbench/
