@@ -6,7 +6,7 @@
 ---
 
 ## 1. 現在のステータス概要
-- **バージョン**: `v0.0.1-beta.148+0ef4f20`（コミット通番＋短縮ハッシュ ハイブリッド方式）
+- **バージョン**: `v0.0.1-beta.149+4f35ca4`（コミット通番＋短縮ハッシュ ハイブリッド方式）
 - **テスト通過状況**: 全 51 テストファイル / 692 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
 - **型検査状況**: エラー 0 件（`npx tsc -b`）
 - **主要機能の稼働状況**:
@@ -62,6 +62,11 @@
 ---
 
 ## 3. 直近の完了作業（最新）
+
+- **chore(fm): GM プリセット工房カタログ (`gmWorkbenchCatalog.json`) の最新状態をコミット** (2026-11-20):
+  - **対応内容**: ワークベンチ上の更新内容を含む [gmWorkbenchCatalog.json](file:///c:/tools/mz1500_sound_ide/src/core/fm/gmWorkbenchCatalog.json) をバージョン更新 (`v0.0.1-beta.149+4f35ca4`) とともにコミット。
+  - **検証**: `npx tsc -b` エラー 0 / `npm run lint` 警告 0 / `npm test` 全 51 ファイル・692 件合格 (+1 skip)。
+
 
 - **fix(fm): ピアノボディのベッセル過変調(ブラス化)根絶とシンバル高域カオスノイズ(シャーン)の完全化 (`src/core/fm/SpectralFeatures.ts`, `src/core/fm/FmPerceptualLoss.ts`, `src/core/fm/FmToneEstimator.ts`, `src/core/fm/gmWorkbenchCatalog.json`)** (2026-11-19):
   - **背景**: 再試聴レビューで指摘された 2 点（①ピアノ系のボディ部分がまだブラスっぽい、②シンバル/ハイハット系がまだ「チーン」寄りでノイズ寄りの「シャーン」が弱い）への根本対策。
