@@ -7,8 +7,8 @@
  */
 
 export const APP_VERSION_BASE = '0.0.1-beta';
-export const APP_BUILD_NUMBER = 145;
-export const APP_COMMIT_HASH = 'edfa83d';
+export const APP_BUILD_NUMBER = 146;
+export const APP_COMMIT_HASH = '6040477';
 
 /** SemVer 準拠のフルバージョン表記 (例: 0.0.1-beta.69+18a7f84) */
 export const APP_VERSION = `${APP_VERSION_BASE}.${APP_BUILD_NUMBER}+${APP_COMMIT_HASH}`;

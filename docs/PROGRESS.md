@@ -6,7 +6,7 @@
 ---
 
 ## 1. 現在のステータス概要
-- **バージョン**: `v0.0.1-beta.145+edfa83d`（コミット通番＋短縮ハッシュ ハイブリッド方式）
+- **バージョン**: `v0.0.1-beta.146+6040477`（コミット通番＋短縮ハッシュ ハイブリッド方式）
 - **テスト通過状況**: 全 51 テストファイル / 692 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
 - **型検査状況**: エラー 0 件（`npx tsc -b`）
 - **主要機能の稼働状況**:
@@ -62,6 +62,11 @@
 ---
 
 ## 3. 直近の完了作業（最新）
+
+- **chore(fm): 新 FM 音色推定エンジンで GM 全 189 音色を再推定し `gmWorkbenchCatalog.json` へ反映・レビュー/コメントをリセット (`src/core/fm/gmWorkbenchCatalog.json`)** (2026-11-19):
+  - **対応内容**: 新エンジン（MR-STFT + 厳密 EG + 結合最適化）で GM 128 音色 + Percussion 61 音色の全 189 音色を再推定して `gmWorkbenchCatalog.json` へ反映。`review` (OK/NG) および `notes`（コメント）をすべてリセット（平均類似度 `83.2%`）。
+  - **検証**: `npx tsc -b` エラー 0 / `npm run lint` 警告 0 / `npm test` 全 51 ファイル・692 件合格 / `npm run build` 成功。
+
 
 - **feat(fm): WAV→YM2151 FM 音色推定エンジンをマルチ解像度 STFT・厳密 EG モデル・結合座標降下最適化へ抜本刷新 (`src/core/fm/SpectralFeatures.ts` 新規, `src/core/fm/Ym2151EgModel.ts` 新規, `src/core/fm/FmPerceptualLoss.ts` 新規, `src/core/fm/WavToneAnalyzer.ts`, `src/core/fm/FmToneEstimator.ts`, `src/core/fm/__tests__/SpectralFeaturesAndEg.test.ts` 新規, `tools/fm-benchmark.test.ts` 新規)** (2026-11-19):
   - **背景・課題**: 従来の単一窓 (512点) L2 正規化 + 過剰な高域プリエンファシス評価、雑な AR 逆算、減衰音モジュレータの `D2R=0` 強制、`ALG 2/3` のオペレータ二重配置バグ等により、多くの音色で `FB=6` ブラス化・アタック強度ズレ・低音ボディ抜け・コーラス感欠如・息ノイズ欠如が発生していた。
