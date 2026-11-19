@@ -43,34 +43,39 @@ describe('FM Estimator Benchmark (NG cases)', () => {
         fs.readFileSync(path.join(rootDir, 'src', 'core', 'fm', 'gmWorkbenchCatalog.json'), 'utf8')
       );
 
-      const targetKeys = [
-        'gm-001', // Bright Acoustic Piano
-        'gm-006', // Harpsichord
-        'gm-011', // Vibraphone
-        'gm-012', // Marimba
-        'gm-013', // Xylophone
-        'gm-014', // Tubular Bells
-        'gm-018', // Rock Organ
-        'gm-019', // Church Organ
-        'gm-032', // Acoustic Bass
-        'gm-036', // Slap Bass 1
-        'gm-041', // Viola
-        'gm-045', // Pizzicato Strings
-        'gm-048', // String Ensemble 1
-        'gm-054', // Synth Voice
-        'gm-058', // Tuba
-        'gm-070', // Bassoon
-        'gm-075', // Pan Flute
-        'gm-076', // Blown Bottle
-        'gm-077', // Shakuhachi
-        'gm-080', // Lead 1 (square)
-        'drum-049', // Crash Cymbal 1
-      ];
+      const targetKeys =
+        process.env.FM_BENCH_NG === '1'
+          ? catalog.items.filter((x) => x.review === 'ng').map((x) => x.key)
+          : [
+              'gm-001', // Bright Acoustic Piano
+              'gm-006', // Harpsichord
+              'gm-011', // Vibraphone
+              'gm-012', // Marimba
+              'gm-013', // Xylophone
+              'gm-014', // Tubular Bells
+              'gm-018', // Rock Organ
+              'gm-019', // Church Organ
+              'gm-032', // Acoustic Bass
+              'gm-036', // Slap Bass 1
+              'gm-041', // Viola
+              'gm-045', // Pizzicato Strings
+              'gm-048', // String Ensemble 1
+              'gm-054', // Synth Voice
+              'gm-058', // Tuba
+              'gm-070', // Bassoon
+              'gm-075', // Pan Flute
+              'gm-076', // Blown Bottle
+              'gm-077', // Shakuhachi
+              'gm-080', // Lead 1 (square)
+              'drum-049', // Crash Cymbal 1
+            ];
 
       let oldLossSum = 0;
       let newLossSum = 0;
       let oldFb6Count = 0;
       let newFb6Count = 0;
+      const applyToCatalog = process.env.FM_APPLY_NG === '1';
+      let updatedCount = 0;
 
       for (const key of targetKeys) {
         const item = catalog.items.find((x) => x.key === key);
@@ -113,6 +118,23 @@ describe('FM Estimator Benchmark (NG cases)', () => {
         if (item.estimatedTone.fb >= 5) oldFb6Count++;
         if (best.tone.fb >= 5) newFb6Count++;
 
+        if (applyToCatalog) {
+          const clonedTone = {
+            ...best.tone,
+            name: item.name,
+            ops: best.tone.ops.map((o) => ({ ...o })) as typeof item.estimatedTone.ops,
+          };
+          item.estimatedTone = clonedTone;
+          item.editedTone = {
+            ...clonedTone,
+            ops: clonedTone.ops.map((o) => ({ ...o })) as typeof item.editedTone.ops,
+          };
+          item.similarity = best.similarity;
+          item.targetHz = Number(analysis.f0Hz.toFixed(2));
+          item.updatedAt = new Date().toISOString();
+          updatedCount++;
+        }
+
         const opsStr = best.tone.ops
           .map(
             (o, i) =>
@@ -132,6 +154,15 @@ describe('FM Estimator Benchmark (NG cases)', () => {
       console.log(
         `Avg Loss: OLD=${(oldLossSum / targetKeys.length).toFixed(4)} -> NEW=${(newLossSum / targetKeys.length).toFixed(4)} | FB>=5 count: OLD=${oldFb6Count} -> NEW=${newFb6Count}`
       );
+      if (applyToCatalog && updatedCount > 0) {
+        catalog.generatedAt = new Date().toISOString();
+        fs.writeFileSync(
+          path.join(rootDir, 'src', 'core', 'fm', 'gmWorkbenchCatalog.json'),
+          JSON.stringify(catalog, null, 2),
+          'utf8'
+        );
+        console.log(`Updated ${updatedCount} NG items in gmWorkbenchCatalog.json`);
+      }
     },
     300_000
   );

@@ -375,34 +375,65 @@ function buildAdditiveAndOrganSeeds(
       }
       results.push(cand);
     }
-  } else if ((harmDb[3] ?? 0) >= 0.25 && (harmDb[0] ?? 0) >= 0.45) {
-    // マリンバ / ビブラフォン等の 1f + 4f バー共鳴 + 短い木質アタック
-    for (const [m1Mul, m1Tl, m1D1r, c3Tl] of [
-      [3, 24, 24, 12],
-      [4, 28, 26, 10],
-      [2, 26, 22, 14],
+  } else {
+    // 減衰音向け ALG 6 (金属 Tine アタック付きエレピ + 2・3倍音ボディ加算構造):
+    // OP1(高MUL, 高速減衰) -> OP2(MUL=1 基音) + OP3(MUL=2) + OP4(MUL=3)
+    const h1 = Math.max(1e-4, harmDb[0] ?? 1);
+    const h2Tl = clamp(Math.round(((h1 - (harmDb[1] ?? 0)) * 50) / 0.75), 6, 48);
+    const h3Tl = clamp(Math.round(((h1 - (harmDb[2] ?? 0)) * 50) / 0.75), 10, 56);
+    for (const [tineMul, tineTl, tineD1r] of [
+      [14, 38, 24],
+      [14, 30, 25],
+      [14, 22, 26],
+      [11, 34, 24],
+      [7, 30, 24],
     ]) {
-      const cand = createEmptyTone(6, 0, 'MALLET_BAR');
+      const cand = createEmptyTone(6, 0, 'EP_TINE_ALG6');
       cand.ops[0] = {
         ...createSilentOp(),
-        tl: m1Tl,
-        mul: m1Mul,
+        tl: tineTl,
+        mul: tineMul,
         ar: 31,
-        d1r: m1D1r,
+        d1r: tineD1r,
         d1l: 15,
         d2r: 22,
         rr: 12,
       };
       cand.ops[1] = { ...createSilentOp(), ...carrierEg, tl: 0, mul: 1 };
-      cand.ops[2] = {
-        ...createSilentOp(),
-        ...carrierEg,
-        tl: c3Tl,
-        mul: 4,
-        d1r: Math.min(28, carrierEg.d1r + 3),
-      };
-      cand.ops[3] = { ...createSilentOp(), ...carrierEg, tl: 22, mul: 2, d1r: 24, d1l: 15 };
+      cand.ops[2] = { ...createSilentOp(), ...carrierEg, tl: h2Tl, mul: 2 };
+      cand.ops[3] = { ...createSilentOp(), ...carrierEg, tl: h3Tl, mul: 3 };
       results.push(cand);
+    }
+
+    if ((harmDb[3] ?? 0) >= 0.25 && (harmDb[0] ?? 0) >= 0.45) {
+      // マリンバ / ビブラフォン等の 1f + 4f バー共鳴 + 短い木質アタック
+      for (const [m1Mul, m1Tl, m1D1r, c3Tl] of [
+        [3, 24, 24, 12],
+        [4, 28, 26, 10],
+        [2, 26, 22, 14],
+      ]) {
+        const cand = createEmptyTone(6, 0, 'MALLET_BAR');
+        cand.ops[0] = {
+          ...createSilentOp(),
+          tl: m1Tl,
+          mul: m1Mul,
+          ar: 31,
+          d1r: m1D1r,
+          d1l: 15,
+          d2r: 22,
+          rr: 12,
+        };
+        cand.ops[1] = { ...createSilentOp(), ...carrierEg, tl: 0, mul: 1 };
+        cand.ops[2] = {
+          ...createSilentOp(),
+          ...carrierEg,
+          tl: c3Tl,
+          mul: 4,
+          d1r: Math.min(28, carrierEg.d1r + 3),
+        };
+        cand.ops[3] = { ...createSilentOp(), ...carrierEg, tl: 22, mul: 2, d1r: 24, d1l: 15 };
+        results.push(cand);
+      }
     }
   }
 
@@ -596,8 +627,10 @@ function buildPercussionAndMetalSeeds(
     }
   }
 
-  // 2. 金属シンバル・ハイハット:
-  //    targetHz に応じて MUL を適応スケーリングし、高ピッチでも中域(1kHz..4kHz)〜高域(4kHz..8kHz)を金属的に満たす
+  // 2. ハイハット・シンバル:
+  //    「チン」という単音ベル化を防ぎ、YM2151 特有の「シャン／シャーン」高密度非整数金属ノイズを作るため、
+  //    ALG 0 / 1 / 2 の多段カスケード変調 (FB=6..7, 深いモジュレータ TL=0..10, DT2=1..3) と
+  //    OP1[FB=7]->OP2 を主役 (TL=0) にした ALG 4 をピッチ適応 MUL で網羅する
   const isHighBase = analysis.f0Hz >= 280;
   const cymbalPresets: {
     alg: number;
@@ -608,23 +641,34 @@ function buildPercussionAndMetalSeeds(
     name: string;
   }[] = isHighBase
     ? [
-        { alg: 4, fb: 3, muls: [7, 3, 5, 2], dt2s: [3, 1, 2, 3], tls: [14, 0, 14, 2], name: 'PERC_METAL' },
-        { alg: 4, fb: 4, muls: [11, 5, 7, 3], dt2s: [3, 2, 1, 3], tls: [14, 0, 14, 2], name: 'PERC_METAL' },
-        { alg: 5, fb: 4, muls: [7, 2, 5, 9], dt2s: [3, 1, 2, 3], tls: [14, 0, 4, 6], name: 'PERC_METAL' },
-        { alg: 4, fb: 5, muls: [9, 4, 7, 3], dt2s: [2, 3, 1, 2], tls: [12, 0, 12, 2], name: 'PERC_METAL' },
-        { alg: 5, fb: 5, muls: [5, 3, 7, 11], dt2s: [3, 2, 1, 3], tls: [14, 2, 0, 4], name: 'PERC_METAL' },
-        { alg: 4, fb: 6, muls: [9, 5, 7, 3], dt2s: [3, 2, 3, 1], tls: [10, 0, 12, 4], name: 'PERC_CYMBAL' },
-        { alg: 4, fb: 7, muls: [11, 5, 7, 3], dt2s: [3, 2, 3, 1], tls: [2, 0, 8, 4], name: 'PERC_CYMBAL' },
+        // 多段カスケード金属ノイズ (Crash / Open Hi-Hat の「シャーン」)
+        { alg: 0, fb: 7, muls: [11, 7, 5, 3], dt2s: [3, 2, 1, 3], tls: [0, 6, 8, 0], name: 'PERC_CYMBAL' },
+        { alg: 0, fb: 7, muls: [9, 5, 7, 2], dt2s: [2, 3, 1, 2], tls: [2, 8, 10, 0], name: 'PERC_CYMBAL' },
+        { alg: 1, fb: 7, muls: [11, 7, 5, 3], dt2s: [3, 2, 3, 1], tls: [0, 8, 8, 0], name: 'PERC_CYMBAL' },
+        { alg: 1, fb: 6, muls: [9, 5, 7, 4], dt2s: [3, 1, 2, 3], tls: [2, 10, 10, 0], name: 'PERC_CYMBAL' },
+        { alg: 2, fb: 7, muls: [11, 7, 5, 3], dt2s: [3, 2, 1, 3], tls: [0, 8, 8, 0], name: 'PERC_CYMBAL' },
+        // フルドライブカオス主役 (O2.TL=0) + 金属シマー補助 (O4.TL=6..10)
+        { alg: 4, fb: 7, muls: [11, 5, 7, 3], dt2s: [3, 2, 3, 1], tls: [0, 0, 8, 6], name: 'PERC_CYMBAL' },
+        { alg: 4, fb: 7, muls: [9, 4, 7, 3], dt2s: [2, 3, 1, 2], tls: [2, 0, 10, 8], name: 'PERC_CYMBAL' },
+        { alg: 5, fb: 7, muls: [9, 3, 5, 7], dt2s: [3, 2, 1, 3], tls: [0, 2, 0, 4], name: 'PERC_CYMBAL' },
+        // 離散金属シマー (Ride Bell / トライアングル寄り)
+        { alg: 4, fb: 4, muls: [11, 5, 7, 3], dt2s: [3, 2, 1, 3], tls: [12, 0, 12, 4], name: 'PERC_METAL' },
+        { alg: 5, fb: 5, muls: [5, 3, 7, 11], dt2s: [3, 2, 1, 3], tls: [10, 2, 0, 4], name: 'PERC_METAL' },
       ]
     : [
-        { alg: 4, fb: 3, muls: [13, 7, 11, 5], dt2s: [3, 1, 2, 3], tls: [14, 0, 14, 2], name: 'PERC_METAL' },
-        { alg: 4, fb: 4, muls: [15, 11, 13, 7], dt2s: [3, 2, 1, 3], tls: [16, 0, 16, 2], name: 'PERC_METAL' },
-        { alg: 5, fb: 4, muls: [11, 7, 13, 15], dt2s: [3, 1, 2, 3], tls: [16, 0, 4, 6], name: 'PERC_METAL' },
-        { alg: 4, fb: 5, muls: [14, 9, 15, 11], dt2s: [2, 3, 1, 2], tls: [14, 0, 14, 2], name: 'PERC_METAL' },
-        { alg: 5, fb: 5, muls: [13, 9, 11, 15], dt2s: [3, 2, 1, 3], tls: [14, 2, 0, 4], name: 'PERC_METAL' },
-        { alg: 4, fb: 6, muls: [15, 11, 14, 9], dt2s: [3, 2, 3, 1], tls: [10, 0, 12, 4], name: 'PERC_CYMBAL' },
-        { alg: 4, fb: 7, muls: [15, 11, 14, 9], dt2s: [3, 2, 3, 1], tls: [2, 0, 8, 4], name: 'PERC_CYMBAL' },
+        // 多段カスケード金属ノイズ (Closed / Pedal Hi-Hat / Crash の「シャン／シャーン」)
         { alg: 0, fb: 7, muls: [15, 13, 11, 7], dt2s: [3, 2, 3, 2], tls: [0, 6, 8, 0], name: 'PERC_CYMBAL' },
+        { alg: 0, fb: 7, muls: [14, 11, 9, 5], dt2s: [2, 3, 1, 3], tls: [2, 8, 10, 0], name: 'PERC_CYMBAL' },
+        { alg: 1, fb: 7, muls: [15, 11, 13, 7], dt2s: [3, 2, 1, 3], tls: [0, 8, 8, 0], name: 'PERC_CYMBAL' },
+        { alg: 1, fb: 6, muls: [13, 9, 11, 7], dt2s: [3, 1, 2, 3], tls: [2, 10, 10, 0], name: 'PERC_CYMBAL' },
+        { alg: 2, fb: 7, muls: [15, 11, 13, 9], dt2s: [3, 2, 3, 1], tls: [0, 8, 8, 0], name: 'PERC_CYMBAL' },
+        // フルドライブカオス主役 (O2.TL=0) + 金属シマー補助 (O4.TL=6..10)
+        { alg: 4, fb: 7, muls: [15, 11, 14, 9], dt2s: [3, 2, 3, 1], tls: [0, 0, 8, 6], name: 'PERC_CYMBAL' },
+        { alg: 4, fb: 7, muls: [13, 9, 15, 11], dt2s: [2, 3, 1, 2], tls: [2, 0, 10, 8], name: 'PERC_CYMBAL' },
+        { alg: 5, fb: 7, muls: [13, 7, 11, 15], dt2s: [3, 2, 1, 3], tls: [0, 2, 0, 4], name: 'PERC_CYMBAL' },
+        // 離散金属シマー
+        { alg: 4, fb: 4, muls: [15, 11, 13, 7], dt2s: [3, 2, 1, 3], tls: [12, 0, 12, 4], name: 'PERC_METAL' },
+        { alg: 5, fb: 5, muls: [13, 9, 11, 15], dt2s: [3, 2, 1, 3], tls: [10, 2, 0, 4], name: 'PERC_METAL' },
       ];
 
   for (const p of cymbalPresets) {
@@ -825,15 +869,15 @@ export async function estimateFmToneFromAnalysis(
   const mulGrid: number[] = [];
   for (let m = 1; m <= maxModMul; m++) mulGrid.push(m);
   const tlGrid = [14, 20, 26, 33, 42, 54, 127];
-  // 有音程本体では FB=0..5 を基本探索（FB=6..7 のノイズ/ブラス暴走を防止）
-  const fbGrid = [0, 2, 4, 5];
+  // 減衰音 (ピアノ・鍵盤・撥弦等) の本体では FB=0..3 に抑えてブラス化を構造的に防止する
+  const fbGrid = usedEnvelopeKind === 'decay' ? [0, 1, 2, 3] : [0, 2, 4, 5];
   // ソフトアタック音色ではモジュレータ AR をキャリアに揃えて初期クリックを防ぐ
   const baseModAr =
     usedEnvelopeKind === 'sustain' && carrierEg.ar <= 25
       ? clamp(carrierEg.ar, 8, 26)
       : 31;
-  // 減衰音ではモジュレータにも初期から自然な倍音減衰を付ける候補と定常候補を比較
-  const baseModD2r = usedEnvelopeKind === 'decay' ? clamp(Math.round(carrierEg.d2r * 0.8), 0, 14) : 0;
+  // 減衰音ではモジュレータにも初期から自然な倍音減衰を付ける候補と打鍵減衰候補を比較
+  const baseModD2r = usedEnvelopeKind === 'decay' ? clamp(Math.round(carrierEg.d2r * 1.1), 4, 18) : 0;
 
   const base2OpPool: { tone: FmToneData; loss: number }[] = [];
 
@@ -843,7 +887,7 @@ export async function estimateFmToneFromAnalysis(
       if (mul >= 6 && tl < 18) continue;
       const fbs = tl === 127 ? [0] : fbGrid;
       for (const fb of fbs) {
-        if (fb >= 6 && tl < 20) continue;
+        if (fb >= 5 && tl < 20) continue;
         const cand = createEmptyTone(4, fb, 'BODY_2OP');
         cand.ops[1] = { ...createSilentOp(), ...carrierEg, tl: 0, mul: 1 };
         cand.ops[0] = {
@@ -859,6 +903,17 @@ export async function estimateFmToneFromAnalysis(
         const m = evaluateScreen(cand);
         base2OpPool.push({ tone: cand, loss: m.totalLoss });
         await maybeYield();
+
+        // 減衰音 (ピアノ・ハープシコード等) 向けに打鍵直後に倍音がスッと引っ込む鍵盤型モジュレータも直接探索
+        if (usedEnvelopeKind === 'decay' && mul <= 3 && tl <= 33 && fb <= 3) {
+          const keyCand = cloneTone(cand, 'BODY_2OP_KEY');
+          keyCand.ops[0].d1r = 18;
+          keyCand.ops[0].d1l = 6;
+          keyCand.ops[0].d2r = Math.max(10, baseModD2r);
+          const km = evaluateScreen(keyCand);
+          base2OpPool.push({ tone: keyCand, loss: km.totalLoss });
+          await maybeYield();
+        }
       }
     }
   }
@@ -893,12 +948,12 @@ export async function estimateFmToneFromAnalysis(
 
   const primary2Op = top2OpBodies[0].tone;
 
-  // --- Family B: ALG 4 並列 2ペア (本体 + アタック専用 / 高次倍音ペア) ---
+  // --- Family B: ALG 4 並列 2ペア (本体 + アタック専用 / エレピ Tine / 高次倍音ペア) ---
   {
     const transientD1r = findDecayRateForDbAndMs(18, Math.max(10, transientDurationMs), ksr, 12, 31);
-    const atkModMuls = isLowFreq ? [2, 3, 4, 6] : [2, 3, 4, 6, 8, 11];
+    const atkModMuls = isLowFreq ? [2, 3, 4, 6] : [2, 3, 4, 7, 11, 14];
     const atkCarMuls = usedEnvelopeKind === 'decay' ? [1, 2, 3, 4] : [1, 2, 3];
-    const atkD1rCands = usedEnvelopeKind === 'decay' ? [transientD1r, 28] : [transientD1r];
+    const atkD1rCands = usedEnvelopeKind === 'decay' ? [transientD1r, 27] : [transientD1r];
 
     let bestPair2: { tone: FmToneData; metrics: PerceptualLossMetrics } | null = null;
     for (const m2Mul of atkModMuls) {
@@ -1216,12 +1271,13 @@ export async function estimateFmToneFromAnalysis(
     }
   }
 
-  // --- Family H-2: 金属シンバル・スネア・非調和打楽器 ---
+  // --- Family H-2: 金属シンバル・ハイハット・スネア・非調和打楽器 ---
   if (
     analysis.pitchConfidence < 0.78 &&
     (analysis.inharmonicity >= 0.18 || analysis.attackInharmonicity >= 0.22)
   ) {
     const percSeeds = buildPercussionAndMetalSeeds(analysis, carrierEg, ksr);
+    let bestCymbal: { tone: FmToneData; metrics: PerceptualLossMetrics } | null = null;
     let bestMetal: { tone: FmToneData; metrics: PerceptualLossMetrics } | null = null;
     let bestSnare: { tone: FmToneData; metrics: PerceptualLossMetrics } | null = null;
     for (const seed of percSeeds) {
@@ -1230,6 +1286,10 @@ export async function estimateFmToneFromAnalysis(
         if (!bestSnare || m.totalLoss < bestSnare.metrics.totalLoss) {
           bestSnare = { tone: seed, metrics: m };
         }
+      } else if (seed.name === 'PERC_CYMBAL') {
+        if (!bestCymbal || m.totalLoss < bestCymbal.metrics.totalLoss) {
+          bestCymbal = { tone: seed, metrics: m };
+        }
       } else {
         if (!bestMetal || m.totalLoss < bestMetal.metrics.totalLoss) {
           bestMetal = { tone: seed, metrics: m };
@@ -1237,6 +1297,7 @@ export async function estimateFmToneFromAnalysis(
       }
       await maybeYield();
     }
+    if (bestCymbal) pushCandidate(bestCymbal.tone, bestCymbal.metrics, 'PERC_CYMBAL');
     if (bestMetal) pushCandidate(bestMetal.tone, bestMetal.metrics, 'PERC_METAL');
     if (bestSnare) pushCandidate(bestSnare.tone, bestSnare.metrics, 'PERC_SNARE');
   }
@@ -1273,7 +1334,10 @@ export async function estimateFmToneFromAnalysis(
     priorityFamilies.push('BELL_CHIME');
   }
   if (fullProfile.isPercussive) {
-    priorityFamilies.push('PERC_METAL');
+    priorityFamilies.push('PERC_CYMBAL', 'PERC_METAL');
+  }
+  if (usedEnvelopeKind === 'decay' && !fullProfile.isPercussive) {
+    priorityFamilies.push('ALG4_ATTACK');
   }
   for (const fam of priorityFamilies) {
     if (finalists.length >= 6 || seenFamilies.has(fam)) continue;
@@ -1313,9 +1377,11 @@ export async function estimateFmToneFromAnalysis(
 
     const isNoiseOrPercFamily =
       finalists[fIdx].family === 'ALG4_NOISE_TONE' ||
+      finalists[fIdx].family === 'PERC_CYMBAL' ||
       finalists[fIdx].family === 'PERC_METAL' ||
       finalists[fIdx].family === 'PERC_SNARE';
-    const maxAllowedFb = isNoiseOrPercFamily ? 7 : 5;
+    // 減衰音 (ピアノ・鍵盤・撥弦) の本体は FB<=3 に制限してボディのブラス化を防止する
+    const maxAllowedFb = isNoiseOrPercFamily ? 7 : usedEnvelopeKind === 'decay' ? 3 : 5;
     const isHardAttack =
       usedEnvelopeKind === 'decay'
         ? analysis.attackMs <= 14 ||

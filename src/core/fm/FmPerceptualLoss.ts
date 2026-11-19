@@ -77,9 +77,14 @@ function computeStftMatrixDistance(
   tMat: Float32Array,
   cMat: Float32Array,
   frameCount: number,
-  bandWeights: Float32Array
+  bandWeights: Float32Array,
+  options?: { highBoost?: number; bodyExcessPenalty?: number }
 ): number {
   if (frameCount <= 0) return 0;
+
+  const highBoost = options?.highBoost ?? 1.0;
+  const bodyExcessPenalty = options?.bodyExcessPenalty ?? 1.0;
+  const bodyStartFrame = Math.floor(frameCount * 0.35);
 
   let absSum = 0;
   let sqSum = 0;
@@ -99,12 +104,16 @@ function computeStftMatrixDistance(
 
     // 無音に近いフレームは重みを下げてノイズ床の影響を軽減
     const frameActivity = Math.max(0.15, Math.min(1.0, (tMean + cMean) * 2.5));
+    const isBodyFrame = f >= bodyStartFrame;
 
     for (let b = 0; b < MR_BAND_COUNT; b++) {
-      const w = bandWeights[b] * frameActivity;
+      const bandBoost = b >= 12 ? highBoost : 1.0;
       const tv = tMat[off + b];
       const cv = cMat[off + b];
       const d = tv - cv;
+      // ボディ区間で高域倍音がターゲットより過剰に出る（ブラス化）場合に感度を高める
+      const excessScale = isBodyFrame && b >= 10 && cv > tv ? bodyExcessPenalty : 1.0;
+      const w = bandWeights[b] * frameActivity * bandBoost * excessScale;
       absSum += Math.abs(d) * w;
       sqSum += d * d * w;
 
@@ -148,7 +157,8 @@ export function evaluatePerceptualLoss(
     tSig.attackBands,
     cSig.attackBands,
     atkFrames,
-    target.bandWeights
+    target.bandWeights,
+    { highBoost: 1.25 }
   );
 
   // 先頭 0..16ms (attackFrames 0..4) とボディ中盤 (tfFrame 中央) の高域 (バンド 10..27) 落差比較
@@ -180,7 +190,8 @@ export function evaluatePerceptualLoss(
     tSig.timeFreqBands,
     cSig.timeFreqBands,
     tfFrames,
-    target.bandWeights
+    target.bandWeights,
+    { bodyExcessPenalty: target.isPercussive ? 1.0 : 1.3 }
   );
 
   // 3. 長窓ボディ精密倍音 (2048点, 1..16倍音 dB) + 基音保護 + 非整数倍音 + ブレスノイズ + 高域平坦度
@@ -211,14 +222,15 @@ export function evaluatePerceptualLoss(
   const breathDiff = Math.abs(tSig.breathNoiseRatio - cSig.breathNoiseRatio);
   const flatnessDiff = Math.abs(tSig.highSpectralFlatness - cSig.highSpectralFlatness);
 
-  // ターゲットが純粋な金属離散ピーク (平坦度が低い) なのにホワイトノイズ (平坦度が高い) になった場合、
-  // またはターゲットに息ノイズがあるのに無ノイズになった場合を明確に評価
+  // ターゲットが純粋な金属離散ピーク (平坦度が低い) か、シンバル/ハイハットの高密度金属ノイズ (平坦度が高い) かを明確に区別
+  // 特にシンバル・ハイハット (高平坦度「シャン」) が離散ピーク (低平坦度「チン」) になる不足誤差を強く罰する
+  const flatnessShortfall = Math.max(0, tSig.highSpectralFlatness - cSig.highSpectralFlatness);
   const textureLoss = target.isPercussive
-    ? inharmDiff * 0.35 + flatnessDiff * 0.45 + breathDiff * 0.2
+    ? inharmDiff * 0.3 + flatnessDiff * 0.45 + flatnessShortfall * 0.75 + breathDiff * 0.2
     : inharmDiff * 0.4 + breathDiff * 0.4 + flatnessDiff * 0.2;
 
   const bodySpectralError = target.isPercussive
-    ? timeFreqError * 0.65 + textureLoss * 0.35
+    ? timeFreqError * 0.42 + textureLoss * 0.58
     : harmDist * 0.5 + timeFreqError * 0.28 + textureLoss * 0.22 + fundPenalty;
 
   // 4. 高解像度立ち上がりエンベロープ (0..80ms, 2ms刻み) + 全体エンベロープ (5ms刻み)
