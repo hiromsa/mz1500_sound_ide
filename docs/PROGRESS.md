@@ -6,7 +6,7 @@
 ---
 
 ## 1. 現在のステータス概要
-- **バージョン**: `v0.0.1-beta.147+5944947`（コミット通番＋短縮ハッシュ ハイブリッド方式）
+- **バージョン**: `v0.0.1-beta.148+0ef4f20`（コミット通番＋短縮ハッシュ ハイブリッド方式）
 - **テスト通過状況**: 全 51 テストファイル / 692 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
 - **型検査状況**: エラー 0 件（`npx tsc -b`）
 - **主要機能の稼働状況**:
@@ -62,6 +62,15 @@
 ---
 
 ## 3. 直近の完了作業（最新）
+
+- **fix(fm): ピアノボディのベッセル過変調(ブラス化)根絶とシンバル高域カオスノイズ(シャーン)の完全化 (`src/core/fm/SpectralFeatures.ts`, `src/core/fm/FmPerceptualLoss.ts`, `src/core/fm/FmToneEstimator.ts`, `src/core/fm/gmWorkbenchCatalog.json`)** (2026-11-19):
+  - **背景**: 再試聴レビューで指摘された 2 点（①ピアノ系のボディ部分がまだブラスっぽい、②シンバル/ハイハット系がまだ「チーン」寄りでノイズ寄りの「シャーン」が弱い）への根本対策。
+  - **原因解明と対応内容**:
+    1. **ピアノ系ボディのブラス化根絶**: 実測 2048 点倍音解析で `120ms/280ms` に 4〜10 倍音が過剰発生し基音・第 2 倍音が落ち込んでいたことを特定。`SpectralFeatures.ts` にボディ後半 (`tailHarmonicsDb`) の 2 点目長窓倍音計測を追加し、`FmPerceptualLoss.ts` で 4 倍音以降の過剰ペナルティ (`2.2x`) と基音/第 2 倍音保護 (`1.65x`) を導入。さらに `FmToneEstimator.ts` に鍵盤王道シード (`ALG4_KEYBOARD`) と減衰音定常モジュレータ (`D1L<5`) の `TL>=24` 下限制約を設け、ボディの変調指数を澄んだ鍵盤領域に収束させた。
+    2. **シンバル/ハイハットの「シャーン」ノイズ化**: 従来の全帯域一括平坦度ではシンバルのハイパス傾きで平坦度が低く誤計測され、さらに Phase 4 の `minTl=12` クランプで `FB=7` カオス発振が停止していたことを特定。`SpectralFeatures.ts` を **5 サブバンド局所平坦度 + 突出単音ピーク検出 (`highSpectralCrest`)** へ刷新し、`FmPerceptualLoss.ts` で単音ピーク過剰 (`crestExcess`) を強く罰するよう改修。`FmToneEstimator.ts` でノイズ・カオス系の `minTl=0` 解放、高域キャリア集中 (`MUL=5..15`) の `PERC_CYMBAL` (`FB=6..7, TL=0..8`) と離散金属 `PERC_METAL` (`FB<=5`) の明確な分離を実施。
+    3. NG 10 音色を再推定して `gmWorkbenchCatalog.json` へ反映（`gm-000/001/002`: `FB=0, TL=27..32`、`drum-042/044/046/049`: `FB=5..7, TL=0..5` 高域カオスノイズ）。
+  - **検証**: `npx tsc -b` エラー 0 / `npm run lint` 警告 0 / `npm test` 全 51 ファイル・692 件合格 / `npm run build` 成功。
+
 
 - **fix(fm): ピアノ/鍵盤のボディブラス化防止・ハイハット/シンバルの高密度金属ノイズ強化・NG 10音色の再推定反映 (`src/core/fm/FmPerceptualLoss.ts`, `src/core/fm/FmToneEstimator.ts`, `src/core/fm/gmWorkbenchCatalog.json`, `tools/fm-benchmark.test.ts`)** (2026-11-19):
   - **背景**: 全 189 音色レビューで残った NG 10 件（ピアノ/チェンバロ 5 件のボディブラス化、エレピ 1 件のアタック金属感、ハイハット/シンバル 4 件の「チン」単音化）への対策。

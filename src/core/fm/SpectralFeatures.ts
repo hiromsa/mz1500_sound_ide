@@ -217,14 +217,18 @@ export interface MultiResStftSignature {
   readonly timeFreqFrameCount: number;
   /** 長窓ボディ倍音 dB プロファイル (2048点, 1..16倍音, 0..1正規化dB) */
   readonly bodyHarmonicsDb: Float32Array;
+  /** 長窓ボディ後半倍音 dB プロファイル (2048点, 1..16倍音, 0..1正規化dB: 時間経過による倍音減衰検証用) */
+  readonly tailHarmonicsDb: Float32Array;
   /** 長窓ボディ基音エネルギー比 (線形エネルギー全体に対する1倍音の比率) */
   readonly bodyFundamentalRatio: number;
   /** 長窓ボディ非整数倍音比率 (0..1) */
   readonly bodyInharmonicity: number;
   /** 長窓ボディ高域ノイズ床 (1.5kHz..8kHz の倍音間谷エネルギー / 全体エネルギー) */
   readonly breathNoiseRatio: number;
-  /** 高域スペクトル平坦度 (2kHz..8.5kHz の Wiener entropy, 0=離散金属ピーク, 1=ホワイトノイズ) */
+  /** 高域スペクトル平坦度 (2kHz..8.5kHz サブバンド局所 Wiener entropy, 0=離散金属ピーク, 1=ホワイトノイズ) */
   readonly highSpectralFlatness: number;
+  /** 高域スペクトル・クレスト度 (2kHz..8.5kHz での突出単音ピークの強さ, 0=均一ノイズ「シャーン」, 1=単音突出「チーン」) */
+  readonly highSpectralCrest: number;
   /** 定常部の振幅/倍音揺らぎ (コーラス・デチューンによるビート強度, 0..1) */
   readonly chorusModulationDepth: number;
   /** 先頭 80ms の 2ms 刻み高解像度立ち上がりエンベロープ (40フレーム, 0..1) */
@@ -248,6 +252,7 @@ export function computeLongWindowHarmonics(
   inharmonicity: number;
   breathNoiseRatio: number;
   highSpectralFlatness: number;
+  highSpectralCrest: number;
 } {
   const fftSize = 2048;
   const half = fftSize >> 1;
@@ -287,18 +292,14 @@ export function computeLongWindowHarmonics(
     }
   }
 
-  // 全体エネルギー・非整数倍音・高域ブレスノイズ床・高域スペクトル平坦度
+  // 全体エネルギー・非整数倍音・高域ブレスノイズ床
   const minK = Math.max(1, Math.floor((Math.max(40, f0Hz * 0.7)) / binHz));
   const maxK = Math.min(half, Math.ceil(Math.min(8500, nyquistLimit) / binHz));
   const breathMinK = Math.max(minK, Math.floor(1500 / binHz));
-  const flatMinK = Math.max(minK, Math.floor(2000 / binHz));
 
   let totalPow = 0;
   let inharmPow = 0;
   let breathNoisePow = 0;
-  let flatLogSum = 0;
-  let flatLinSum = 0;
-  let flatCount = 0;
 
   for (let k = minK; k <= maxK; k++) {
     const freq = k * binHz;
@@ -321,12 +322,41 @@ export function computeLongWindowHarmonics(
         breathNoisePow += p;
       }
     }
+  }
 
-    if (k >= flatMinK) {
-      const pSafe = Math.max(1e-12, p);
-      flatLogSum += Math.log(pSafe);
-      flatLinSum += pSafe;
-      flatCount++;
+  // サブバンド局所スペクトル平坦度 (2kHz..8.5kHz を 5 サブバンドに分割して Wiener entropy 平均):
+  // 帯域の傾き (ハイパス形状) の影響を除去し、「シャーン (連続ノイズ)」と「チーン (離散ピーク)」を正確に分離する
+  const subEdges = [2000, 3000, 4200, 5600, 7000, Math.min(8500, nyquistLimit)];
+  let subFlatSum = 0;
+  let subFlatWeight = 0;
+  let subCrestSum = 0;
+  for (let s = 0; s < subEdges.length - 1; s++) {
+    const f0Sub = subEdges[s];
+    const f1Sub = subEdges[s + 1];
+    if (f1Sub <= f0Sub + binHz * 4) continue;
+    const k0 = Math.max(1, Math.floor(f0Sub / binHz));
+    const k1 = Math.min(half, Math.ceil(f1Sub / binHz));
+    const cnt = k1 - k0 + 1;
+    if (cnt < 4) continue;
+    let logSum = 0;
+    let linSum = 0;
+    let peakPow = 0;
+    for (let k = k0; k <= k1; k++) {
+      const ps = Math.max(1e-12, power[k]);
+      logSum += Math.log(ps);
+      linSum += ps;
+      if (ps > peakPow) peakPow = ps;
+    }
+    if (linSum > 1e-10) {
+      const meanPow = linSum / cnt;
+      const flat = Math.min(1, Math.exp(logSum / cnt) / meanPow);
+      // 帯域内の最大ピーク÷平均パワー (dB): 均一ノイズなら 6..10dB、単音ピーク突出 (チーン) なら 18..28dB
+      const crestDb = 10 * Math.log10(Math.max(1, peakPow / meanPow));
+      const crestNorm = Math.max(0, Math.min(1, (crestDb - 7) / 18));
+      const w = Math.sqrt(linSum);
+      subFlatSum += flat * w;
+      subCrestSum += crestNorm * w;
+      subFlatWeight += w;
     }
   }
 
@@ -336,10 +366,8 @@ export function computeLongWindowHarmonics(
   // フルート・尺八・ボトルの微弱な息漏れノイズも聴感どおりに捉える
   const breathDb = totalPow > 1e-10 ? 10 * Math.log10(Math.max(1e-6, breathNoisePow / totalPow)) : -60;
   const breathNoiseRatio = Math.max(0, Math.min(1, (breathDb + 48) / 48));
-  const highSpectralFlatness =
-    flatCount > 0 && flatLinSum > 1e-12
-      ? Math.min(1, Math.exp(flatLogSum / flatCount) / (flatLinSum / flatCount))
-      : 0;
+  const highSpectralFlatness = subFlatWeight > 1e-10 ? Math.min(1, subFlatSum / subFlatWeight) : 0;
+  const highSpectralCrest = subFlatWeight > 1e-10 ? Math.min(1, subCrestSum / subFlatWeight) : 0;
 
   return {
     harmonicsDb,
@@ -347,6 +375,7 @@ export function computeLongWindowHarmonics(
     inharmonicity,
     breathNoiseRatio,
     highSpectralFlatness,
+    highSpectralCrest,
   };
 }
 
@@ -499,16 +528,29 @@ export function extractMultiResStftSignature(
     extractDbBandsFromPower(pow, tfMapping, timeFreqBands, f * MR_BAND_COUNT);
   }
 
-  // 5. 長窓ボディ倍音 (2048点) — ボディ中央で計測
+  // 5. 長窓ボディ倍音 (2048点) — ボディ前半 (110ms付近) と後半 (260ms付近) の 2 点で計測
   const bodyCenterMs = Math.min(
     evalDurationMs - 50,
-    Math.max(55, (bodyWindowMs[0] + bodyWindowMs[1]) * 0.5)
+    Math.max(55, (bodyWindowMs[0] + bodyWindowMs[1]) * 0.42)
   );
   const bodyStartSample = Math.max(
     0,
     Math.min(Math.max(0, subPcm.length - 2048), Math.floor((sampleRate * bodyCenterMs) / 1000) - 512)
   );
   const longHarm = computeLongWindowHarmonics(subPcm, bodyStartSample, sampleRate, f0Hz);
+
+  const tailCenterMs = Math.min(
+    evalDurationMs - 45,
+    Math.max(bodyCenterMs + 70, Math.min(300, bodyWindowMs[1] * 0.8))
+  );
+  const tailStartSample = Math.max(
+    0,
+    Math.min(Math.max(0, subPcm.length - 2048), Math.floor((sampleRate * tailCenterMs) / 1000) - 512)
+  );
+  const tailHarm =
+    evalDurationMs >= 320 && tailStartSample > bodyStartSample + 256
+      ? computeLongWindowHarmonics(subPcm, tailStartSample, sampleRate, f0Hz)
+      : longHarm;
 
   // 6. 定常部のコーラス変調深さ
   const chorusModulationDepth = computeChorusModulationDepth(
@@ -525,10 +567,12 @@ export function extractMultiResStftSignature(
     timeFreqBands,
     timeFreqFrameCount,
     bodyHarmonicsDb: longHarm.harmonicsDb,
+    tailHarmonicsDb: tailHarm.harmonicsDb,
     bodyFundamentalRatio: longHarm.fundamentalRatio,
     bodyInharmonicity: longHarm.inharmonicity,
     breathNoiseRatio: longHarm.breathNoiseRatio,
     highSpectralFlatness: longHarm.highSpectralFlatness,
+    highSpectralCrest: longHarm.highSpectralCrest,
     chorusModulationDepth,
     fastAttackEnvelope,
     fullEnvelope,

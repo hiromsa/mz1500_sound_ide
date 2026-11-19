@@ -161,13 +161,14 @@ export function evaluatePerceptualLoss(
     { highBoost: 1.25 }
   );
 
-  // 先頭 0..16ms (attackFrames 0..4) とボディ中盤 (tfFrame 中央) の高域 (バンド 10..27) 落差比較
+  // 先頭 0..16ms (attackFrames 0..4) とボディ中盤 (tfFrame 中央) の高域落差比較
+  // 低音ベースでは 300Hz 付近 (バンド 6) からアタック倍音が始まるため開始バンドを適応させる
+  const highStart = target.isLowBass ? 6 : 10;
   const computeHighContrast = (sig: MultiResStftSignature): number => {
     const aCount = Math.min(4, sig.attackFrameCount);
     const bodyFrame = Math.min(sig.timeFreqFrameCount - 1, Math.max(0, Math.floor(sig.timeFreqFrameCount * 0.55)));
     let atkHigh = 0;
     let bodyHigh = 0;
-    const highStart = 10;
     const highN = MR_BAND_COUNT - highStart;
     for (let f = 0; f < aCount; f++) {
       const off = f * MR_BAND_COUNT;
@@ -181,8 +182,9 @@ export function evaluatePerceptualLoss(
   };
   const tContrast = computeHighContrast(tSig);
   const cContrast = computeHighContrast(cSig);
-  const contrastDiff = Math.abs(tContrast - cContrast);
-  const attackSpectralError = rawAttackStftError * 0.82 + contrastDiff * 0.18;
+  const contrastShortfall = tContrast > 0.05 ? Math.max(0, tContrast - cContrast) : 0;
+  const contrastDiff = Math.abs(tContrast - cContrast) + contrastShortfall * 1.1;
+  const attackSpectralError = rawAttackStftError * 0.76 + contrastDiff * 0.24;
 
   // 2. 中窓時間-周波数マップ距離 (0..evalMs, 16ms刻み, 最大30フレーム)
   const tfFrames = Math.min(tSig.timeFreqFrameCount, cSig.timeFreqFrameCount);
@@ -194,20 +196,35 @@ export function evaluatePerceptualLoss(
     { bodyExcessPenalty: target.isPercussive ? 1.0 : 1.3 }
   );
 
-  // 3. 長窓ボディ精密倍音 (2048点, 1..16倍音 dB) + 基音保護 + 非整数倍音 + ブレスノイズ + 高域平坦度
-  let harmAbs = 0;
-  let harmSq = 0;
-  let harmWSum = 0;
-  for (let h = 0; h < MR_HARMONIC_COUNT; h++) {
-    // 基音と低次倍音 (1..6) を重視しつつ 16倍音まで自然にカバー
-    const w = h === 0 ? 1.8 : 1 / Math.pow(h + 1, 0.3);
-    const d = tSig.bodyHarmonicsDb[h] - cSig.bodyHarmonicsDb[h];
-    harmAbs += Math.abs(d) * w;
-    harmSq += d * d * w;
-    harmWSum += w;
-  }
-  const harmDist =
-    (harmAbs / Math.max(1, harmWSum)) * 0.55 + Math.sqrt(harmSq / Math.max(1, harmWSum)) * 0.45;
+  // 3. 長窓ボディ精密倍音 (2048点, 中盤 + 後半の2点, 1..16倍音 dB) + 基音保護 + 非整数倍音 + ブレスノイズ + 局所平坦度
+  const computeHarmonicVecDist = (tVec: Float32Array, cVec: Float32Array): number => {
+    let absSum = 0;
+    let sqSum = 0;
+    let wSum = 0;
+    for (let h = 0; h < MR_HARMONIC_COUNT; h++) {
+      // 基音・第2倍音を重視しつつ、高次倍音 (h>=3: 4倍音以降) の過剰発生（ブラス化）を強く罰する
+      const baseW = h === 0 ? 2.0 : h === 1 ? 1.5 : 1 / Math.pow(h + 1, 0.3);
+      const tv = tVec[h];
+      const cv = cVec[h];
+      const d = tv - cv;
+      let asymScale = 1.0;
+      if (h >= 3 && cv > tv + 0.03) {
+        // 4倍音以降がターゲットより大きい＝ブラス・ノコギリ波化
+        asymScale = 2.2;
+      } else if (h <= 1 && cv < tv - 0.03) {
+        // 基音・第2倍音がターゲットより抜ける＝ベッセルゼロ点落ち・細り
+        asymScale = 1.65;
+      }
+      const w = baseW * asymScale;
+      absSum += Math.abs(d) * w;
+      sqSum += d * d * w;
+      wSum += w;
+    }
+    return (absSum / Math.max(1, wSum)) * 0.55 + Math.sqrt(sqSum / Math.max(1, wSum)) * 0.45;
+  };
+  const midHarmDist = computeHarmonicVecDist(tSig.bodyHarmonicsDb, cSig.bodyHarmonicsDb);
+  const tailHarmDist = computeHarmonicVecDist(tSig.tailHarmonicsDb, cSig.tailHarmonicsDb);
+  const harmDist = midHarmDist * 0.44 + tailHarmDist * 0.56;
 
   // 基音占有率の不足ペナルティ (ベース低音抜け・木琴/ベルの音程崩壊を防止)
   let fundPenalty = 0;
@@ -222,16 +239,29 @@ export function evaluatePerceptualLoss(
   const breathDiff = Math.abs(tSig.breathNoiseRatio - cSig.breathNoiseRatio);
   const flatnessDiff = Math.abs(tSig.highSpectralFlatness - cSig.highSpectralFlatness);
 
-  // ターゲットが純粋な金属離散ピーク (平坦度が低い) か、シンバル/ハイハットの高密度金属ノイズ (平坦度が高い) かを明確に区別
-  // 特にシンバル・ハイハット (高平坦度「シャン」) が離散ピーク (低平坦度「チン」) になる不足誤差を強く罰する
+  // ターゲットが純粋な金属離散ピーク (高クレスト/低平坦度) か、シンバル/ハイハットの高密度ノイズ (低クレスト/高平坦度) かを明確に区別
+  // 特にノイズ寄りシンバル・ハイハット (「シャーン」) が突出単音ピーク (「チーン」) になるのを強く罰し、
+  // 逆に十分なノイズ密度 (cFlat > tFlat) がある場合は過剰に罰しない
+  const isNoisyPerc = target.isPercussive && tSig.highSpectralFlatness >= 0.14;
   const flatnessShortfall = Math.max(0, tSig.highSpectralFlatness - cSig.highSpectralFlatness);
-  const textureLoss = target.isPercussive
-    ? inharmDiff * 0.3 + flatnessDiff * 0.45 + flatnessShortfall * 0.75 + breathDiff * 0.2
-    : inharmDiff * 0.4 + breathDiff * 0.4 + flatnessDiff * 0.2;
+  const flatnessExcess = Math.max(0, cSig.highSpectralFlatness - tSig.highSpectralFlatness);
+  const crestExcess = Math.max(0, cSig.highSpectralCrest - tSig.highSpectralCrest);
+  const crestDiff = Math.abs(tSig.highSpectralCrest - cSig.highSpectralCrest);
+
+  const textureLoss = isNoisyPerc
+    ? inharmDiff * 0.2 +
+      flatnessShortfall * 1.25 +
+      flatnessExcess * 0.08 +
+      crestExcess * 1.5 +
+      crestDiff * 0.15 +
+      breathDiff * 0.12
+    : target.isPercussive
+      ? inharmDiff * 0.3 + flatnessDiff * 0.35 + crestDiff * 0.35 + breathDiff * 0.15
+      : inharmDiff * 0.4 + breathDiff * 0.4 + flatnessDiff * 0.2;
 
   const bodySpectralError = target.isPercussive
-    ? timeFreqError * 0.42 + textureLoss * 0.58
-    : harmDist * 0.5 + timeFreqError * 0.28 + textureLoss * 0.22 + fundPenalty;
+    ? timeFreqError * 0.34 + textureLoss * 0.66
+    : harmDist * 0.6 + timeFreqError * 0.24 + textureLoss * 0.16 + fundPenalty;
 
   // 4. 高解像度立ち上がりエンベロープ (0..80ms, 2ms刻み) + 全体エンベロープ (5ms刻み)
   const fastLen = Math.min(tSig.fastAttackEnvelope.length, cSig.fastAttackEnvelope.length);
