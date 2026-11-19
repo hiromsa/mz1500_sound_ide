@@ -8,6 +8,12 @@
  * 3. リリース / 減衰 (Volume Decay & Release): 音色を変化させずに音量のみが減衰するエンベロープ減衰特性 (dB/sec)
  */
 
+import {
+  computeChorusModulationDepth,
+  computeFftPowerSized,
+  computeLongWindowHarmonics,
+} from './SpectralFeatures';
+
 export type EnvelopeKind = 'decay' | 'sustain';
 
 export interface WavAnalysisResult {
@@ -78,6 +84,16 @@ export interface WavAnalysisResult {
   /** 0〜10ms 立ち上がり極短窓 (128サンプル) の開始位置と対数スペクトル帯域 */
   shortAttackSampleStart?: number;
   shortAttackBands?: Float32Array;
+  /** 2048点長窓による定常部 第1..16倍音 dB プロファイル (0..1) */
+  bodyHarmonicsDb?: Float32Array;
+  /** 2048点長窓による定常部 基音エネルギー占有率 (0..1) */
+  bodyFundamentalRatio?: number;
+  /** 定常部の振幅揺らぎ・コーラス変調深さ (0..1) */
+  chorusModulationDepth?: number;
+  /** 高域 (1.5kHz..8kHz) の非倍音ブレスノイズ床比率 (0..1) */
+  breathNoiseRatio?: number;
+  /** 高域 (2kHz..8.5kHz) のスペクトル平坦度 (0=離散金属ピーク, 1=ホワイトノイズ) */
+  highSpectralFlatness?: number;
 }
 
 export interface AnalyzeWavOptions {
@@ -118,9 +134,9 @@ export function detectAttackWindowStart(
   const maxStart = Math.max(0, pcm.length - winLen);
   if (maxStart === 0) return 0;
 
-  const minSample = Math.min(maxStart, Math.floor(sampleRate * 0.002));
-  const maxScanSample = Math.min(maxStart, Math.floor(sampleRate * 0.03));
-  const step = 32;
+  const minSample = 0;
+  const maxScanSample = Math.min(maxStart, Math.floor(sampleRate * 0.025));
+  const step = 16;
 
   let bestStart = minSample;
   let bestScore = -1;
@@ -570,6 +586,57 @@ export function estimatePitch(
       }
       if (!hasLowerHarmonic && gHz >= minFreq && gHz <= maxFreq) {
         f0Hz = gHz;
+      }
+    }
+  }
+
+  // 2048点長窓 FFT によるオクターブ整合性チェック (1オクターブ上/下誤ロック防止: チャーチオルガン・チューブラーベル等)
+  const hssFftSize = 2048;
+  const hssHalf = hssFftSize >> 1;
+  const hssBinHz = sampleRate / hssFftSize;
+  const hssPower = computeFftPowerSized(
+    pcm,
+    startOffset,
+    Math.min(hssFftSize, pcm.length - startOffset),
+    hssFftSize
+  );
+  const measureLongBand = (freq: number): number => {
+    if (freq < 30 || freq >= sampleRate * 0.45) return 0;
+    const tol = Math.min(freq * 0.12, Math.max(hssBinHz * 1.4, freq * 0.03));
+    const k0 = Math.max(1, Math.floor((freq - tol) / hssBinHz));
+    const k1 = Math.min(hssHalf, Math.ceil((freq + tol) / hssBinHz));
+    let sum = 0;
+    for (let k = k0; k <= k1; k++) sum += hssPower[k];
+    return Math.sqrt(sum);
+  };
+
+  // (1) 1オクターブ下 (f0/2) に真の基音と奇数倍音 (1.5*f0, 2.5*f0) がある場合はオクターブ下へ戻す
+  //     (チューブラーベル等で 2倍音にロックされたケースの救済)
+  if (f0Hz >= 220) {
+    const fHalf = f0Hz * 0.5;
+    const aHalf1 = measureLongBand(fHalf);
+    const aHalf2 = measureLongBand(f0Hz);
+    const aHalf3 = measureLongBand(fHalf * 3);
+    const aHalf5 = measureLongBand(fHalf * 5);
+    const oddSupport = aHalf3 + aHalf5;
+    if (aHalf1 >= aHalf2 * 0.14 && oddSupport >= aHalf2 * 0.16) {
+      f0Hz = fHalf;
+    }
+  }
+  // (2) 1オクターブ下 (f0 < 175Hz) に誤ロックされたオルガン等:
+  //     基音 (f0) と奇数倍音 (3f0, 5f0) が弱く、偶数倍音 (2f0, 4f0, 6f0) が圧倒的なら 2*f0 が真の基音
+  if (f0Hz < 175 && f0Hz * 2 <= maxFreq) {
+    const a1 = measureLongBand(f0Hz);
+    const a2 = measureLongBand(f0Hz * 2);
+    const a3 = measureLongBand(f0Hz * 3);
+    const a4 = measureLongBand(f0Hz * 4);
+    const a5 = measureLongBand(f0Hz * 5);
+    const oddSum = a3 + a5;
+    const evenSum = a2 + a4;
+    if (a2 > a1 * 1.5 && oddSum < evenSum * 0.22 && a1 < a2 * 0.65) {
+      f0Hz = f0Hz * 2;
+      if (a1 >= a2 * 0.15) {
+        hasSubHarmonic = true;
       }
     }
   }
@@ -1341,6 +1408,21 @@ export function analyzePcmForFm(
     }
   }
 
+  // 2048点長窓による精密倍音 dB・基音占有率・ブレスノイズ床・高域平坦度・コーラス揺らぎ
+  const bodyCenterMs = (bodyStartMs + bodyEndMs) * 0.5;
+  const longStartSample = Math.max(
+    0,
+    Math.min(Math.max(0, pcm.length - 2048), Math.floor((targetSampleRate * bodyCenterMs) / 1000) - 512)
+  );
+  const longHarm = computeLongWindowHarmonics(pcm, longStartSample, targetSampleRate, pitch.f0Hz);
+  const chorusModulationDepth = computeChorusModulationDepth(
+    pcm,
+    targetSampleRate,
+    bodyStartMs,
+    bodyEndMs,
+    pitch.f0Hz
+  );
+
   // 第3セグメント (Steady Tail) は「リリース・減衰中は音色を変化させず発音中の倍音を維持する」原則に基づき、
   // 発音中倍音 (body) と同じ定常ターゲットを保持する
   return {
@@ -1375,5 +1457,10 @@ export function analyzePcmForFm(
     oddEvenRatio: bodyOddEvenRatio,
     shortAttackSampleStart,
     shortAttackBands,
+    bodyHarmonicsDb: longHarm.harmonicsDb,
+    bodyFundamentalRatio: longHarm.fundamentalRatio,
+    chorusModulationDepth,
+    breathNoiseRatio: longHarm.breathNoiseRatio,
+    highSpectralFlatness: longHarm.highSpectralFlatness,
   };
 }

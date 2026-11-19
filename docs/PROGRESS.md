@@ -6,8 +6,8 @@
 ---
 
 ## 1. 現在のステータス概要
-- **バージョン**: `v0.0.1-beta.139+aff2d31`（コミット通番＋短縮ハッシュ ハイブリッド方式）
-- **テスト通過状況**: 全 45 テストファイル / 665 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/qdf-probe` の実測プローブ 4 件は `npm run test:probe` に分離（ローカル実行）
+- **バージョン**: `v0.0.1-beta.145+edfa83d`（コミット通番＋短縮ハッシュ ハイブリッド方式）
+- **テスト通過状況**: 全 51 テストファイル / 692 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
 - **型検査状況**: エラー 0 件（`npx tsc -b`）
 - **主要機能の稼働状況**:
   - Web ネイティブ MML コンパイラ（9ch / 17ch / ワークトラック W1〜W99 対応）
@@ -62,6 +62,16 @@
 ---
 
 ## 3. 直近の完了作業（最新）
+
+- **feat(fm): WAV→YM2151 FM 音色推定エンジンをマルチ解像度 STFT・厳密 EG モデル・結合座標降下最適化へ抜本刷新 (`src/core/fm/SpectralFeatures.ts` 新規, `src/core/fm/Ym2151EgModel.ts` 新規, `src/core/fm/FmPerceptualLoss.ts` 新規, `src/core/fm/WavToneAnalyzer.ts`, `src/core/fm/FmToneEstimator.ts`, `src/core/fm/__tests__/SpectralFeaturesAndEg.test.ts` 新規, `tools/fm-benchmark.test.ts` 新規)** (2026-11-19):
+  - **背景・課題**: 従来の単一窓 (512点) L2 正規化 + 過剰な高域プリエンファシス評価、雑な AR 逆算、減衰音モジュレータの `D2R=0` 強制、`ALG 2/3` のオペレータ二重配置バグ等により、多くの音色で `FB=6` ブラス化・アタック強度ズレ・低音ボディ抜け・コーラス感欠如・息ノイズ欠如が発生していた。
+  - **対応内容**:
+    1. **マルチサイズ FFT & マルチ解像度 STFT (`SpectralFeatures.ts`)**: `128/256/512/1024/2048` 点 FFT を統合。低音 (C2=65Hz等) も完全分離する 2048 点長窓精密倍音 dB プロファイル、0〜36ms (4ms刻み) 短窓アタック STFT、0〜480ms (16ms刻み) グローバルピーク基準 dB 時間-周波数マップ、基音周期適応窓によるコーラス変調深さ (`chorusModulationDepth`)、dB スケール高域ブレスノイズ床 (`breathNoiseRatio`)、高域スペクトル平坦度 (`highSpectralFlatness`) を新設。
+    2. **YM2151 厳密 EG モデル (`Ym2151EgModel.ts`)**: `AttackTable` / `DecayTable1` / `DecayTable2` から実時間立ち上がり・減衰を厳密シミュレーションし、アタック区間を含む全時間軸でキャリア EG をフィッティング。
+    3. **聴感準拠の損失関数 (`FmPerceptualLoss.ts`)**: グローバル dB スケール MR-STFT + アタック/ボディ高域コントラスト + 2048 点精密倍音 + 基音保護 + 2ms 高解像度立ち上がりエンベロープ + コーラス揺らぎ一致度を統合。
+    4. **音色推定エンジン刷新 (`FmToneEstimator.ts`)**: `ReusableOpmRenderer` による高速化、`ALG 2/3` 結線バグ修正、`decay` モードでのモジュレータ `D2R` 解放（`sustain` モードの音色不変リリース制約は維持）、逆配置ブレスノイズ/打撃クリック (`OP1[FB=5..7]->OP2` + 澄んだ `OP3->OP4`)・適応 `MUL` 金属シンバル・基音保護ベル等の物理トポロジー群、および 2 ラウンド結合座標降下最適化 (`(FB, OP1.TL)`, `(mod.TL, mod.D1L)`, `(carrier.AR, mod.AR)`, 対称 `DT1`) を実装。
+  - **検証**: GM WAV の NG 21 音色ベンチマーク (`tools/fm-benchmark.test.ts`) で平均聴感損失を `0.1265 -> 0.0978` (-22.7%) 改善 (`Marimba -40.5%`, `Bassoon -50.9%`, `Synth Voice -40.4%`, `Crash Cymbal -36.9%`, `Tuba -33.3%`, `Blown Bottle -33.2%`, `Slap Bass -27.6%`, `String Ensemble -27.9%` 等)。`npx tsc -b` エラー 0 / `npm run lint` 警告 0 / `npm test` 全 51 ファイル・692 件合格 (+6) / `npm run build` 成功。
+
 
 - **refactor(core): レイヤリング違反の解消と MML マクロ辞書の単一ソース化 (`src/types/FileItem.ts` 新規, `src/utils/mmlMacroDictionary.ts` 新規, `src/view/FileExplorer.tsx`, `src/utils/workspaceStorage.ts`, `src/utils/mmlCaretParser.ts`, `src/utils/mmlContextParser.ts`, `src/utils/mmlLanguage.ts`, `mmlMacroDictionary.test.ts` 新規)** (2026-09-12):
   - **背景**: 永続化ロジック (`src/utils/workspaceStorage.ts`) が UI コンポーネント (`src/view/FileExplorer.tsx`) の型 (`FileItem`) に依存する逆依存があり、`.clinerules` の「UI とロジックの分離」「高凝集・疎結合」に反していた。また `@PS` 追加時に 5 箇所へ手作業配線が必要だった MML マクロの定義が各パーサ・ハイライトに分散していた。
