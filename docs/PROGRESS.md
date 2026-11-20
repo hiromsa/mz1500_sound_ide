@@ -6,7 +6,7 @@
 ---
 
 ## 1. 現在のステータス概要
-- **バージョン**: `v0.0.1-beta.151+89cbd71`（コミット通番＋短縮ハッシュ ハイブリッド方式）
+- **バージョン**: `v0.0.1-beta.152+ebcf3ed`（コミット通番＋短縮ハッシュ ハイブリッド方式）
 - **テスト通過状況**: 全 51 テストファイル / 695 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
 - **型検査状況**: エラー 0 件（`npx tsc -b`）
 - **主要機能の稼働状況**:
@@ -62,6 +62,13 @@
 ---
 
 ## 3. 直近の完了作業（最新）
+
+- **chore(fm): レビュー状態リセット済み `MuseScore_General.sf2` 全 189 音色の再推定反映 (`src/core/fm/gmWorkbenchCatalog.json`)** (2026-11-21):
+  - **対応内容**:
+    1. [gmWorkbenchCatalog.json](file:///c:/tools/mz1500_sound_ide/src/core/fm/gmWorkbenchCatalog.json) の全 189 音色について `review` (OK/NG)・`notes` を削除し、`status` を `'todo'` にリセット。
+    2. 最新の推定ロジック (`v0.0.1-beta.151`) で全 189 音色を 8 並列再推定して反映（平均類似度 `81.1%`）。
+  - **検証**: `npx tsc -b` エラー 0 / `npm test` 全 51 ファイル・695 件合格 (+1 skip)。
+
 
 - **fix(fm): MuseScore_General NG 16音色・10カテゴリ未評価 17音色の精密改善と全体再推定反映 (`src/core/fm/WavToneAnalyzer.ts`, `SpectralFeatures.ts`, `FmPerceptualLoss.ts`, `FmToneEstimator.ts`, `gmWorkbenchCatalog.json`)** (2026-11-20):
   - **背景**: `MuseScore_General.sf2` カタログのユーザー NG 指摘 16 音色（ピアノ・エレピ・チェンバロ・音板打楽器・リード系・ギター）および未評価の主要 10 カテゴリ（ベース・ストリングス・ブラス・管・シンセ・エスニック・パーカッション）17 音色の同時精査・抜本改善。
