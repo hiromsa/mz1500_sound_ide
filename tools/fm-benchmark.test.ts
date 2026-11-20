@@ -43,10 +43,17 @@ describe('FM Estimator Benchmark (NG cases)', () => {
         fs.readFileSync(path.join(rootDir, 'src', 'core', 'fm', 'gmWorkbenchCatalog.json'), 'utf8')
       );
 
+      const customKeys = process.env.FM_BENCH_KEYS
+        ? process.env.FM_BENCH_KEYS.split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : null;
       const targetKeys =
-        process.env.FM_BENCH_NG === '1'
-          ? catalog.items.filter((x) => x.review === 'ng').map((x) => x.key)
-          : [
+        customKeys && customKeys.length > 0
+          ? customKeys
+          : process.env.FM_BENCH_NG === '1'
+            ? catalog.items.filter((x) => x.review === 'ng').map((x) => x.key)
+            : [
               'gm-001', // Bright Acoustic Piano
               'gm-006', // Harpsichord
               'gm-011', // Vibraphone
@@ -143,7 +150,8 @@ describe('FM Estimator Benchmark (NG cases)', () => {
           .join(' ');
         const deltaPct = (((oldMetrics.totalLoss - newMetrics.totalLoss) / oldMetrics.totalLoss) * 100).toFixed(1);
         console.log(
-          `${key} ${item.name.padEnd(22)} | hz:${analysis.f0Hz.toFixed(1).padStart(6)} (midi ${item.midiNote}) | ` +
+          `${key} ${item.name.padEnd(22)} | hz:${analysis.f0Hz.toFixed(1).padStart(6)} (was:${item.targetHz.toFixed(1)}, midi ${item.midiNote}) | ` +
+            `atk:${analysis.attackMs.toFixed(1)}ms | ` +
             `OLD:${oldMetrics.totalLoss.toFixed(3)} -> NEW:${newMetrics.totalLoss.toFixed(3)} (${deltaPct}%) | ` +
             `ALG${best.tone.alg}/FB${best.tone.fb} | ch:${(analysis.chorusModulationDepth ?? 0).toFixed(2)} br:${(analysis.breathNoiseRatio ?? 0).toFixed(2)}`
         );

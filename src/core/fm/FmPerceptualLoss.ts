@@ -78,12 +78,19 @@ function computeStftMatrixDistance(
   cMat: Float32Array,
   frameCount: number,
   bandWeights: Float32Array,
-  options?: { highBoost?: number; bodyExcessPenalty?: number }
+  options?: {
+    highBoost?: number;
+    bodyExcessPenalty?: number;
+    earlyBoost?: number;
+    attackShortfallPenalty?: number;
+  }
 ): number {
   if (frameCount <= 0) return 0;
 
   const highBoost = options?.highBoost ?? 1.0;
   const bodyExcessPenalty = options?.bodyExcessPenalty ?? 1.0;
+  const earlyBoost = options?.earlyBoost ?? 1.0;
+  const attackShortfallPenalty = options?.attackShortfallPenalty ?? 1.0;
   const bodyStartFrame = Math.floor(frameCount * 0.35);
 
   let absSum = 0;
@@ -104,6 +111,7 @@ function computeStftMatrixDistance(
 
     // 無音に近いフレームは重みを下げてノイズ床の影響を軽減
     const frameActivity = Math.max(0.15, Math.min(1.0, (tMean + cMean) * 2.5));
+    const frameEarlyBoost = f < 4 ? earlyBoost : 1.0;
     const isBodyFrame = f >= bodyStartFrame;
 
     for (let b = 0; b < MR_BAND_COUNT; b++) {
@@ -113,7 +121,10 @@ function computeStftMatrixDistance(
       const d = tv - cv;
       // ボディ区間で高域倍音がターゲットより過剰に出る（ブラス化）場合に感度を高める
       const excessScale = isBodyFrame && b >= 10 && cv > tv ? bodyExcessPenalty : 1.0;
-      const w = bandWeights[b] * frameActivity * bandBoost * excessScale;
+      // 立ち上がり先頭で高域倍音が不足する場合に感度を高める
+      const shortfallScale = f < 5 && b >= 10 && cv < tv - 0.03 ? attackShortfallPenalty : 1.0;
+      const w =
+        bandWeights[b] * frameActivity * frameEarlyBoost * bandBoost * excessScale * shortfallScale;
       absSum += Math.abs(d) * w;
       sqSum += d * d * w;
 
@@ -158,7 +169,7 @@ export function evaluatePerceptualLoss(
     cSig.attackBands,
     atkFrames,
     target.bandWeights,
-    { highBoost: 1.25 }
+    { highBoost: 1.3, earlyBoost: 1.45, attackShortfallPenalty: 1.45 }
   );
 
   // 先頭 0..16ms (attackFrames 0..4) とボディ中盤 (tfFrame 中央) の高域落差比較
@@ -208,11 +219,17 @@ export function evaluatePerceptualLoss(
       const cv = cVec[h];
       const d = tv - cv;
       let asymScale = 1.0;
-      if (h >= 3 && cv > tv + 0.03) {
-        // 4倍音以降がターゲットより大きい＝ブラス・ノコギリ波化
-        asymScale = 2.2;
-      } else if (h <= 1 && cv < tv - 0.03) {
-        // 基音・第2倍音がターゲットより抜ける＝ベッセルゼロ点落ち・細り
+      if (h >= 3 && cv > tv + 0.04) {
+        // ターゲット自体が静かな帯域で 4倍音以降が過剰発生＝ブラス・ノコギリ波化を強く罰する
+        asymScale = tv < 0.55 ? 2.1 : 1.25;
+      } else if (h >= 2 && h <= 8 && tv >= 0.5 && cv < tv - 0.06) {
+        // アコーディオン・ハーモニカ・シンセブラス等の強い高次倍音不足を抑制
+        asymScale = 1.45;
+      } else if (h === 0 && cv < tv - 0.03) {
+        // 基音がターゲットより抜ける＝ボディ低音細りを強く抑制
+        asymScale = 2.0;
+      } else if (h === 1 && cv < tv - 0.03) {
+        // 第2倍音がターゲットより抜ける＝ベッセルゼロ点落ち・細り
         asymScale = 1.65;
       }
       const w = baseW * asymScale;
@@ -250,11 +267,11 @@ export function evaluatePerceptualLoss(
 
   const textureLoss = isNoisyPerc
     ? inharmDiff * 0.2 +
-      flatnessShortfall * 1.25 +
-      flatnessExcess * 0.08 +
-      crestExcess * 1.5 +
-      crestDiff * 0.15 +
-      breathDiff * 0.12
+    flatnessShortfall * 1.25 +
+    flatnessExcess * 0.08 +
+    crestExcess * 1.5 +
+    crestDiff * 0.15 +
+    breathDiff * 0.12
     : target.isPercussive
       ? inharmDiff * 0.3 + flatnessDiff * 0.35 + crestDiff * 0.35 + breathDiff * 0.15
       : inharmDiff * 0.4 + breathDiff * 0.4 + flatnessDiff * 0.2;

@@ -254,7 +254,8 @@ function enforceReleaseConstraints(
 
     if (op.d1l >= 15) {
       op.d1l = 15;
-      op.d2r = Math.max(14, op.d1r);
+      op.d1r = Math.max(18, op.d1r);
+      op.d2r = Math.max(18, op.d1r);
       op.rr = 12;
     } else if (envKind === 'sustain') {
       if (op.d1r === 0) {
@@ -322,17 +323,17 @@ function buildAdditiveAndOrganSeeds(
 
   const drawbarMuls: [number, number, number, number][] = analysis.hasSubHarmonic
     ? [
-        [0, 1, 2, 4],
-        [0, 1, 2, 3],
-        [0, 1, 3, 6],
-        [0, 1, 4, 8],
-      ]
+      [0, 1, 2, 4],
+      [0, 1, 2, 3],
+      [0, 1, 3, 6],
+      [0, 1, 4, 8],
+    ]
     : [
-        [1, 2, 3, 4],
-        [1, 2, 4, 8],
-        [1, 2, 4, 6],
-        [1, 3, 5, 7],
-      ];
+      [1, 2, 3, 4],
+      [1, 2, 4, 8],
+      [1, 2, 4, 6],
+      [1, 3, 5, 7],
+    ];
 
   for (const muls of drawbarMuls) {
     const cand = createEmptyTone(7, 0, 'ADDITIVE_DRAWBAR');
@@ -351,88 +352,187 @@ function buildAdditiveAndOrganSeeds(
       fb: number;
       modDecay: boolean;
     }[] = [
-      { muls: [1, 1, 2, 4], tls: [28, 0, 8, 12], fb: 1, modDecay: false },
-      { muls: [3, 1, 2, 4], tls: [24, 2, 8, 14], fb: 0, modDecay: true },
-      { muls: [2, 1, 4, 8], tls: [26, 0, 10, 14], fb: 1, modDecay: false },
-      { muls: [1, 1, 0, 4], tls: [30, 0, 8, 12], fb: 1, modDecay: false },
-    ];
+        { muls: [1, 1, 2, 4], tls: [28, 0, 8, 12], fb: 1, modDecay: false },
+        { muls: [3, 1, 2, 4], tls: [24, 2, 8, 14], fb: 0, modDecay: true },
+        { muls: [2, 1, 4, 8], tls: [26, 0, 10, 14], fb: 1, modDecay: false },
+        { muls: [1, 1, 0, 4], tls: [30, 0, 8, 12], fb: 1, modDecay: false },
+      ];
     for (const cfg of alg6Configs) {
       const cand = createEmptyTone(6, cfg.fb, 'ORGAN_ALG6');
       for (let i = 0; i < 4; i++) {
         cand.ops[i] =
           i === 0
             ? {
-                ...createSilentOp(),
-                ar: cfg.modDecay ? 31 : modAr,
-                d1r: cfg.modDecay ? 18 : 0,
-                d1l: cfg.modDecay ? 14 : 0,
-                d2r: 0,
-                rr: 0,
-                mul: cfg.muls[0],
-                tl: cfg.tls[0],
-              }
+              ...createSilentOp(),
+              ar: cfg.modDecay ? 31 : modAr,
+              d1r: cfg.modDecay ? 18 : 0,
+              d1l: cfg.modDecay ? 14 : 0,
+              d2r: 0,
+              rr: 0,
+              mul: cfg.muls[0],
+              tl: cfg.tls[0],
+            }
             : { ...createSilentOp(), ...carrierEg, mul: cfg.muls[i], tl: cfg.tls[i] };
       }
       results.push(cand);
     }
-  } else {
-    // 減衰音向け ALG 6 (金属 Tine アタック付きエレピ + 2・3倍音ボディ加算構造):
-    // OP1(高MUL, 高速減衰) -> OP2(MUL=1 基音) + OP3(MUL=2) + OP4(MUL=3)
-    const h1 = Math.max(1e-4, harmDb[0] ?? 1);
-    const h2Tl = clamp(Math.round(((h1 - (harmDb[1] ?? 0)) * 50) / 0.75), 6, 48);
-    const h3Tl = clamp(Math.round(((h1 - (harmDb[2] ?? 0)) * 50) / 0.75), 10, 56);
-    for (const [tineMul, tineTl, tineD1r] of [
-      [14, 38, 24],
-      [14, 30, 25],
-      [14, 22, 26],
-      [11, 34, 24],
-      [7, 30, 24],
+  } else if ((harmDb[3] ?? 0) >= 0.25 && (harmDb[0] ?? 0) >= 0.45) {
+    // マリンバ / ビブラフォン等の 1f + 4f バー共鳴 + 短い木質アタック
+    for (const [m1Mul, m1Tl, m1D1r, c3Tl] of [
+      [3, 24, 24, 12],
+      [4, 28, 26, 10],
+      [2, 26, 22, 14],
     ]) {
-      const cand = createEmptyTone(6, 0, 'EP_TINE_ALG6');
+      const cand = createEmptyTone(6, 0, 'MALLET_BAR');
       cand.ops[0] = {
         ...createSilentOp(),
-        tl: tineTl,
-        mul: tineMul,
+        tl: m1Tl,
+        mul: m1Mul,
         ar: 31,
-        d1r: tineD1r,
+        d1r: m1D1r,
         d1l: 15,
         d2r: 22,
         rr: 12,
       };
       cand.ops[1] = { ...createSilentOp(), ...carrierEg, tl: 0, mul: 1 };
-      cand.ops[2] = { ...createSilentOp(), ...carrierEg, tl: h2Tl, mul: 2 };
-      cand.ops[3] = { ...createSilentOp(), ...carrierEg, tl: h3Tl, mul: 3 };
+      cand.ops[2] = {
+        ...createSilentOp(),
+        ...carrierEg,
+        tl: c3Tl,
+        mul: 4,
+        d1r: Math.min(28, carrierEg.d1r + 3),
+      };
+      cand.ops[3] = { ...createSilentOp(), ...carrierEg, tl: 22, mul: 2, d1r: 24, d1l: 15 };
       results.push(cand);
     }
+  }
 
-    if ((harmDb[3] ?? 0) >= 0.25 && (harmDb[0] ?? 0) >= 0.45) {
-      // マリンバ / ビブラフォン等の 1f + 4f バー共鳴 + 短い木質アタック
-      for (const [m1Mul, m1Tl, m1D1r, c3Tl] of [
-        [3, 24, 24, 12],
-        [4, 28, 26, 10],
-        [2, 26, 22, 14],
-      ]) {
-        const cand = createEmptyTone(6, 0, 'MALLET_BAR');
-        cand.ops[0] = {
-          ...createSilentOp(),
-          tl: m1Tl,
-          mul: m1Mul,
-          ar: 31,
-          d1r: m1D1r,
-          d1l: 15,
-          d2r: 22,
-          rr: 12,
-        };
-        cand.ops[1] = { ...createSilentOp(), ...carrierEg, tl: 0, mul: 1 };
-        cand.ops[2] = {
-          ...createSilentOp(),
-          ...carrierEg,
-          tl: c3Tl,
-          mul: 4,
-          d1r: Math.min(28, carrierEg.d1r + 3),
-        };
-        cand.ops[3] = { ...createSilentOp(), ...carrierEg, tl: 22, mul: 2, d1r: 24, d1l: 15 };
-        results.push(cand);
+  return results;
+}
+
+/**
+ * エレピ・クラビ・チェレスタ向け ALG 6 金属 Tine シードを独立ファミリーとして生成する。
+ * OP1(高MUL, 高速減衰) -> OP2(MUL=1 基音) + OP3(MUL=2) + OP4(MUL=3)
+ */
+function buildElectricPianoTineSeeds(
+  analysis: WavAnalysisResult,
+  carrierEg: CarrierEgParams
+): FmToneData[] {
+  const harmDb = analysis.bodyHarmonicsDb ?? analysis.harmonicSegments[1];
+  const h1 = Math.max(1e-4, harmDb[0] ?? 1);
+  const h2Tl = clamp(Math.round(((h1 - (harmDb[1] ?? 0)) * 50) / 0.75), 6, 48);
+  const hasStrongH5 = (harmDb[4] ?? 0) >= 0.45 && (harmDb[4] ?? 0) > (harmDb[2] ?? 0);
+  const upperCarMuls = hasStrongH5 ? [3, 5] : [3];
+  const results: FmToneData[] = [];
+
+  for (const upperMul of upperCarMuls) {
+    const upperTl = clamp(Math.round(((h1 - (harmDb[upperMul - 1] ?? 0)) * 50) / 0.75), 10, 56);
+
+    // (A) Rhodes / 暖色打鍵アタック系 (控えめ TL で基音凹みや折り返しを防止)
+    for (const tineMul of [3, 4, 5, 7]) {
+      for (const tineTl of [28, 36, 44]) {
+        for (const tineD1r of [22, 26]) {
+          const cand = createEmptyTone(6, 0, 'EP_TINE_ALG6');
+          cand.ops[0] = {
+            ...createSilentOp(),
+            tl: tineTl,
+            mul: tineMul,
+            ar: 31,
+            d1r: tineD1r,
+            d1l: 15,
+            d2r: 24,
+            rr: 12,
+          };
+          cand.ops[1] = { ...createSilentOp(), ...carrierEg, tl: 0, mul: 1 };
+          cand.ops[2] = {
+            ...createSilentOp(),
+            ...carrierEg,
+            tl: h2Tl,
+            mul: 2,
+            d1r: clamp(carrierEg.d1r + 4, 6, 28),
+          };
+          cand.ops[3] = {
+            ...createSilentOp(),
+            ...carrierEg,
+            tl: upperTl,
+            mul: upperMul,
+            d1r: clamp(carrierEg.d1r + 6, 8, 28),
+          };
+          results.push(cand);
+        }
+      }
+    }
+
+    // (B) DX7 金属ティネ系 (ALG 6)
+    for (const fb of [0, 1, 2]) {
+      for (const tineMul of [11, 12, 14]) {
+        for (const tineTl of [26, 34, 42]) {
+          for (const tineD1r of [18, 22]) {
+            const cand = createEmptyTone(6, fb, 'EP_TINE_ALG6');
+            cand.ops[0] = {
+              ...createSilentOp(),
+              tl: tineTl,
+              mul: tineMul,
+              ar: 31,
+              d1r: tineD1r,
+              d1l: 15,
+              d2r: 24,
+              rr: 12,
+            };
+            cand.ops[1] = { ...createSilentOp(), ...carrierEg, tl: 0, mul: 1 };
+            cand.ops[2] = { ...createSilentOp(), ...carrierEg, tl: h2Tl, mul: 2 };
+            cand.ops[3] = {
+              ...createSilentOp(),
+              ...carrierEg,
+              tl: upperTl,
+              mul: upperMul,
+              d1r: clamp(carrierEg.d1r + 3, 6, 28),
+            };
+            results.push(cand);
+          }
+        }
+      }
+    }
+  }
+
+  // (C) DX7 / エレグラ 2-Pair 金属ティネ系 (ALG 4: OP1->OP2 ティネ+基音, OP3->OP4 温かみボディ倍音)
+  for (const fb of [0, 1, 2]) {
+    for (const tineMul of [7, 11, 12, 14]) {
+      for (const tineTl of [26, 34]) {
+        for (const bodyModMul of [1, 2]) {
+          for (const bodyCarMul of [2, 3]) {
+            const cand = createEmptyTone(4, fb, 'EP_TINE_ALG4');
+            cand.ops[0] = {
+              ...createSilentOp(),
+              tl: tineTl,
+              mul: tineMul,
+              ar: 31,
+              d1r: 20,
+              d1l: 15,
+              d2r: 24,
+              rr: 12,
+            };
+            cand.ops[1] = { ...createSilentOp(), ...carrierEg, tl: 0, mul: 1 };
+            cand.ops[2] = {
+              ...createSilentOp(),
+              tl: 22,
+              mul: bodyModMul,
+              ar: 31,
+              d1r: 12,
+              d1l: 8,
+              d2r: 16,
+              rr: 6,
+            };
+            cand.ops[3] = {
+              ...createSilentOp(),
+              ...carrierEg,
+              tl: 3,
+              mul: bodyCarMul,
+              d1r: clamp(carrierEg.d1r + 2, 6, 28),
+            };
+            results.push(cand);
+          }
+        }
       }
     }
   }
@@ -473,14 +573,14 @@ function buildNoisePlusToneSeeds(
       bodyModMul: number;
       bodyModTl: number;
     }[] = [
-      { nMul1: 13, nMul2: 9, nTl: 28, nDecay: false, bodyModMul: 1, bodyModTl: 46 },
-      { nMul1: 15, nMul2: 11, nTl: 22, nDecay: false, bodyModMul: 1, bodyModTl: 38 },
-      { nMul1: 11, nMul2: 7, nTl: 34, nDecay: false, bodyModMul: 2, bodyModTl: 42 },
-      { nMul1: 14, nMul2: 10, nTl: 18, nDecay: true, bodyModMul: 1, bodyModTl: 48 },
-      { nMul1: 13, nMul2: 8, nTl: 20, nDecay: true, bodyModMul: 2, bodyModTl: 36 },
-      { nMul1: 15, nMul2: 13, nTl: 24, nDecay: false, bodyModMul: 1, bodyModTl: 127 },
-      { nMul1: 11, nMul2: 5, nTl: 30, nDecay: true, bodyModMul: 1, bodyModTl: 127 },
-    ];
+        { nMul1: 13, nMul2: 9, nTl: 28, nDecay: false, bodyModMul: 1, bodyModTl: 46 },
+        { nMul1: 15, nMul2: 11, nTl: 22, nDecay: false, bodyModMul: 1, bodyModTl: 38 },
+        { nMul1: 11, nMul2: 7, nTl: 34, nDecay: false, bodyModMul: 2, bodyModTl: 42 },
+        { nMul1: 14, nMul2: 10, nTl: 18, nDecay: true, bodyModMul: 1, bodyModTl: 48 },
+        { nMul1: 13, nMul2: 8, nTl: 20, nDecay: true, bodyModMul: 2, bodyModTl: 36 },
+        { nMul1: 15, nMul2: 13, nTl: 24, nDecay: false, bodyModMul: 1, bodyModTl: 127 },
+        { nMul1: 11, nMul2: 5, nTl: 30, nDecay: true, bodyModMul: 1, bodyModTl: 127 },
+      ];
     for (const cfg of breathConfigs) {
       const cand = createEmptyTone(4, 7, 'BREATH_TONE');
       cand.ops[0] = {
@@ -539,14 +639,20 @@ function buildNoisePlusToneSeeds(
       bodyModD1r: number;
       bodyModD2r: number;
     }[] = [
-      { fb: 6, nMul1: 5, nMul2: 3, nTl: 14, nD1r: 28, bodyModMul: 1, bodyModTl: 26, bodyModD1r: 14, bodyModD2r: 10 },
-      { fb: 7, nMul1: 9, nMul2: 4, nTl: 18, nD1r: 30, bodyModMul: 1, bodyModTl: 28, bodyModD1r: 12, bodyModD2r: 8 },
-      { fb: 5, nMul1: 4, nMul2: 2, nTl: 12, nD1r: 26, bodyModMul: 2, bodyModTl: 28, bodyModD1r: 15, bodyModD2r: 10 },
-      { fb: 6, nMul1: 7, nMul2: 3, nTl: 16, nD1r: 29, bodyModMul: 3, bodyModTl: 34, bodyModD1r: 18, bodyModD2r: 12 },
-      { fb: 5, nMul1: 3, nMul2: 1, nTl: 10, nD1r: 25, bodyModMul: 1, bodyModTl: 32, bodyModD1r: 12, bodyModD2r: 8 },
-    ];
+        { fb: 6, nMul1: 5, nMul2: 3, nTl: 14, nD1r: 28, bodyModMul: 1, bodyModTl: 26, bodyModD1r: 14, bodyModD2r: 10 },
+        { fb: 7, nMul1: 9, nMul2: 4, nTl: 18, nD1r: 30, bodyModMul: 1, bodyModTl: 28, bodyModD1r: 12, bodyModD2r: 8 },
+        { fb: 5, nMul1: 4, nMul2: 2, nTl: 12, nD1r: 26, bodyModMul: 2, bodyModTl: 28, bodyModD1r: 15, bodyModD2r: 10 },
+        { fb: 6, nMul1: 7, nMul2: 3, nTl: 16, nD1r: 29, bodyModMul: 3, bodyModTl: 34, bodyModD1r: 18, bodyModD2r: 12 },
+        { fb: 5, nMul1: 3, nMul2: 1, nTl: 10, nD1r: 25, bodyModMul: 1, bodyModTl: 32, bodyModD1r: 12, bodyModD2r: 8 },
+      ];
+    const isCleanPitchedDecay =
+      analysis.pitchConfidence >= 0.65 && (analysis.breathNoiseRatio ?? 0) < 0.25;
     for (const cfg of clickConfigs) {
-      const cand = createEmptyTone(4, cfg.fb, 'CLICK_BODY');
+      const cand = createEmptyTone(
+        4,
+        isCleanPitchedDecay ? Math.min(cfg.fb, 5) : cfg.fb,
+        'CLICK_BODY'
+      );
       cand.ops[0] = {
         ...createSilentOp(),
         tl: 12,
@@ -560,11 +666,12 @@ function buildNoisePlusToneSeeds(
       cand.ops[1] = {
         ...createSilentOp(),
         ...carrierEg,
-        tl: cfg.nTl,
+        tl: isCleanPitchedDecay ? Math.max(18, cfg.nTl) : cfg.nTl,
         mul: cfg.nMul2,
         ar: 31,
         d1r: Math.max(carrierEg.d1r, cfg.nD1r - 2),
-        d1l: 14,
+        d1l: isCleanPitchedDecay ? 15 : 14,
+        d2r: isCleanPitchedDecay ? 24 : carrierEg.d2r,
       };
       cand.ops[2] = {
         ...createSilentOp(),
@@ -640,7 +747,7 @@ function buildPercussionAndMetalSeeds(
     tls: [number, number, number, number];
     name: string;
   }[] = isHighBase
-    ? [
+      ? [
         // 高域キャリア集中 ALG 5 / ALG 0 フルドライブカオス (低中域へノイズが漏れず極上の高域「シャーン！」)
         { alg: 5, fb: 7, muls: [13, 9, 11, 15], dt2s: [3, 2, 1, 3], tls: [0, 4, 0, 2], name: 'PERC_CYMBAL' },
         { alg: 5, fb: 7, muls: [14, 7, 11, 15], dt2s: [3, 2, 1, 3], tls: [4, 4, 0, 2], name: 'PERC_CYMBAL' },
@@ -654,7 +761,7 @@ function buildPercussionAndMetalSeeds(
         { alg: 4, fb: 4, muls: [11, 5, 7, 3], dt2s: [3, 2, 1, 3], tls: [12, 0, 12, 4], name: 'PERC_METAL' },
         { alg: 5, fb: 5, muls: [5, 3, 7, 11], dt2s: [3, 2, 1, 3], tls: [10, 2, 0, 4], name: 'PERC_METAL' },
       ]
-    : [
+      : [
         // 高域キャリア集中 ALG 5 / ALG 0 フルドライブカオス (Closed / Pedal Hi-Hat の「シャン！」)
         { alg: 5, fb: 7, muls: [15, 9, 11, 13], dt2s: [3, 2, 1, 3], tls: [0, 4, 0, 2], name: 'PERC_CYMBAL' },
         { alg: 5, fb: 7, muls: [14, 11, 13, 15], dt2s: [3, 2, 1, 3], tls: [2, 2, 0, 4], name: 'PERC_CYMBAL' },
@@ -674,26 +781,26 @@ function buildPercussionAndMetalSeeds(
       const isCar = isOpCarrier(p.alg, i);
       cand.ops[i] = isCar
         ? {
-            ...createSilentOp(),
-            ...carrierEg,
-            tl: p.tls[i],
-            mul: p.muls[i],
-            dt1: (i * 2 + 3) % 8,
-            dt2: p.dt2s[i],
-            ar: 31,
-          }
+          ...createSilentOp(),
+          ...carrierEg,
+          tl: p.tls[i],
+          mul: p.muls[i],
+          dt1: (i * 2 + 3) % 8,
+          dt2: p.dt2s[i],
+          ar: 31,
+        }
         : {
-            ...createSilentOp(),
-            tl: p.tls[i],
-            mul: p.muls[i],
-            dt1: (i * 3 + 2) % 8,
-            dt2: p.dt2s[i],
-            ar: 31,
-            d1r: 0,
-            d1l: 0,
-            d2r: 0,
-            rr: 0,
-          };
+          ...createSilentOp(),
+          tl: p.tls[i],
+          mul: p.muls[i],
+          dt1: (i * 3 + 2) % 8,
+          dt2: p.dt2s[i],
+          ar: 31,
+          d1r: 0,
+          d1l: 0,
+          d2r: 0,
+          rr: 0,
+        };
     }
     results.push(cand);
   }
@@ -797,10 +904,6 @@ export async function estimateFmToneFromAnalysis(
   const signal = options?.signal;
 
   const isLowFreq = targetHz < 145;
-  const isMetallic =
-    analysis.inharmonicity >= 0.16 ||
-    (analysis.attackInharmonicity >= 0.24 && analysis.pitchConfidence < 0.78);
-  const allowDt2 = isMetallic && !isLowFreq;
   const transientDurationMs = analysis.attackHarmonicDurationMs ?? 35;
   const chorusDepth = analysis.chorusModulationDepth ?? 0;
 
@@ -813,6 +916,19 @@ export async function estimateFmToneFromAnalysis(
     analysis,
     fullDurationMs
   );
+  // 整数倍音ボディのピアノ・エレグラへの DT2 誤爆を防止しつつ、ベル・金属打楽器のみ許可
+  const allowDt2 =
+    !isLowFreq &&
+    (fullProfile.signature.bodyInharmonicity >= 0.22 ||
+      (analysis.pitchConfidence < 0.65 && analysis.inharmonicity >= 0.16));
+  // チェンバロ等の高倍音リッチ減衰音 (4..10倍音平均 >= 0.56) は並列 ALG4 に限り FB<=5 を解放する
+  let upperBodyHarmSum = 0;
+  for (let i = 3; i < 10; i++) {
+    upperBodyHarmSum += fullProfile.signature.bodyHarmonicsDb[i] ?? 0;
+  }
+  const upperBodyHarmMean = upperBodyHarmSum / 7;
+  const isRichHarmonicDecay =
+    usedEnvelopeKind === 'decay' && !fullProfile.isPercussive && upperBodyHarmMean >= 0.56;
   const renderer = new ReusableOpmRenderer(analysis.sampleRate);
 
   let evalCounter = 0;
@@ -833,6 +949,10 @@ export async function estimateFmToneFromAnalysis(
   const isBrightAttackDecay =
     usedEnvelopeKind === 'decay' &&
     analysis.spectralCentroidsHz[0] > analysis.spectralCentroidsHz[1] * 1.15;
+  const isGenuineBrassSwell =
+    usedEnvelopeKind === 'sustain' &&
+    (analysis.harmonicSwellMs ?? 0) >= 25 &&
+    analysis.spectralCentroidsHz[0] < analysis.spectralCentroidsHz[1] * 0.85;
   const carrierEg = fitCarrierEnvelopeModel(
     analysis.envelope,
     analysis.frameDurationMs,
@@ -868,10 +988,13 @@ export async function estimateFmToneFromAnalysis(
   const tlGrid = [14, 20, 26, 33, 42, 54, 127];
   // 減衰音 (ピアノ・鍵盤・撥弦等) の本体では FB=0..3 に抑えてブラス化を構造的に防止する
   const fbGrid = usedEnvelopeKind === 'decay' ? [0, 1, 2, 3] : [0, 2, 4, 5];
-  // ソフトアタック音色ではモジュレータ AR をキャリアに揃えて初期クリックを防ぐ
+  // ソフトアタック・スウェル音色（真のブラススウェルのみ）ではモジュレータ AR を遅らせて開く。
+  // リード・オルガン・アコーディオン等ではモジュレータ AR >= carrier.ar + 2 を保ちブラス化を防ぐ。
   const baseModAr =
-    usedEnvelopeKind === 'sustain' && carrierEg.ar <= 25
-      ? clamp(carrierEg.ar, 8, 26)
+    usedEnvelopeKind === 'sustain'
+      ? isGenuineBrassSwell
+        ? clamp(carrierEg.ar, 8, 26)
+        : Math.min(31, Math.max(22, carrierEg.ar + 4))
       : 31;
   // 減衰音ではモジュレータにも初期から自然な倍音減衰を付ける候補と打鍵減衰候補を比較
   const baseModD2r = usedEnvelopeKind === 'decay' ? clamp(Math.round(carrierEg.d2r * 1.1), 4, 18) : 0;
@@ -945,9 +1068,9 @@ export async function estimateFmToneFromAnalysis(
 
   const primary2Op = top2OpBodies[0].tone;
 
-  // --- Family B: ALG 4 並列 2ペア (本体 + アタック専用 / エレピ Tine / 高次倍音ペア) ---
+  // --- Family B: ALG 4 並列 2ペア (本体 + アタック専用 / 高次倍音ペア) ---
   {
-    const transientD1r = findDecayRateForDbAndMs(18, Math.max(10, transientDurationMs), ksr, 12, 31);
+    const transientD1r = findDecayRateForDbAndMs(18, Math.max(10, transientDurationMs), ksr, 18, 31);
     const atkModMuls = isLowFreq ? [2, 3, 4, 6] : [2, 3, 4, 7, 11, 14];
     const atkCarMuls = usedEnvelopeKind === 'decay' ? [1, 2, 3, 4] : [1, 2, 3];
     const atkD1rCands = usedEnvelopeKind === 'decay' ? [transientD1r, 27] : [transientD1r];
@@ -956,7 +1079,8 @@ export async function estimateFmToneFromAnalysis(
     for (const m2Mul of atkModMuls) {
       for (const c2Mul of atkCarMuls) {
         if (c2Mul > 1 && m2Mul > 6) continue;
-        for (const c2Tl of [4, 12, 20]) {
+        const c2Tls = c2Mul >= 2 ? [6, 12, 20] : [4, 12, 20];
+        for (const c2Tl of c2Tls) {
           for (const m2Tl of [12, 22]) {
             for (const d1r of atkD1rCands) {
               const cand = cloneTone(primary2Op, 'ALG4_PAIR2');
@@ -970,7 +1094,7 @@ export async function estimateFmToneFromAnalysis(
                 tl: m2Tl,
                 mul: m2Mul,
                 ar: usedEnvelopeKind === 'sustain' ? baseModAr : 31,
-                d1r,
+                d1r: Math.max(18, d1r),
                 d1l: 15,
                 d2r: 20,
                 rr: 12,
@@ -980,7 +1104,7 @@ export async function estimateFmToneFromAnalysis(
                 ...carrierEg,
                 tl: c2Tl,
                 mul: c2Mul,
-                d1r: Math.max(carrierEg.d1r, clamp(d1r - 2, 10, 30)),
+                d1r: c2Mul >= 2 ? Math.max(carrierEg.d1r + 2, clamp(d1r - 2, 18, 30)) : Math.max(carrierEg.d1r, clamp(d1r - 2, 10, 30)),
                 d1l: Math.max(carrierEg.d1l, 12),
               };
               const m = evaluateScreen(cand);
@@ -997,8 +1121,8 @@ export async function estimateFmToneFromAnalysis(
       pushCandidate(bestPair2.tone, bestPair2.metrics, 'ALG4_ATTACK');
     }
 
-    // 鍵盤楽器王道シード (ピアノ / エレグラ / ホンキートンク / チェンバロ):
-    // ペア1 (OP1->OP2) は穏やかな変調指数 (TL=26..36, FB=0..2, 速い倍音減衰 D2R>=carrier+4) で澄んだ鍵盤ボディを作り、
+    // 鍵盤楽器・撥弦ギター王道シード (ピアノ / エレグラ / ホンキートンク / チェンバロ / ナイロンギター):
+    // ペア1 (OP1->OP2) は穏やかな変調指数 (TL=26..36, FB=0..2, 速い倍音減衰) で太い低音ボディを作り、
     // ペア2 (OP3->OP4) でハンマー打撃・スチール弦・高次倍音を加える
     if (usedEnvelopeKind === 'decay' && !isLowFreq && !fullProfile.isPercussive) {
       const kbD2r = clamp(carrierEg.d2r + 5, 12, 22);
@@ -1017,17 +1141,35 @@ export async function estimateFmToneFromAnalysis(
         c2D1l: number;
         dt: boolean;
       }[] = [
-        // アコースティックピアノ (穏やか 1:1 ボディ + 短い 3x/4x ハンマーアタック)
-        { fb: 1, m1Tl: 28, m1D1r: 16, m1D1l: 5, m2Mul: 3, m2Tl: 22, m2D1r: 24, m2D1l: 15, c2Mul: 2, c2Tl: 12, c2D1r: 20, c2D1l: 10, dt: true },
-        { fb: 2, m1Tl: 30, m1D1r: 14, m1D1l: 4, m2Mul: 4, m2Tl: 20, m2D1r: 25, m2D1l: 15, c2Mul: 1, c2Tl: 10, c2D1r: 22, c2D1l: 12, dt: true },
-        { fb: 0, m1Tl: 26, m1D1r: 18, m1D1l: 6, m2Mul: 5, m2Tl: 24, m2D1r: 26, m2D1l: 15, c2Mul: 2, c2Tl: 10, c2D1r: 18, c2D1l: 8, dt: true },
-        // ブライトピアノ / エレグラ (1:1 ボディ + 2倍音/3倍音弦ブライトペア)
-        { fb: 1, m1Tl: 28, m1D1r: 14, m1D1l: 5, m2Mul: 2, m2Tl: 24, m2D1r: 20, m2D1l: 12, c2Mul: 2, c2Tl: 8, c2D1r: 16, c2D1l: 8, dt: true },
-        { fb: 2, m1Tl: 32, m1D1r: 16, m1D1l: 6, m2Mul: 3, m2Tl: 26, m2D1r: 18, m2D1l: 10, c2Mul: 3, c2Tl: 12, c2D1r: 16, c2D1l: 8, dt: true },
+        // アコースティックピアノ (太い 1:1 ボディ + 明確な硬質ハンマーアタック)
+        { fb: 1, m1Tl: 28, m1D1r: 16, m1D1l: 5, m2Mul: 4, m2Tl: 16, m2D1r: 27, m2D1l: 15, c2Mul: 2, c2Tl: 8, c2D1r: 24, c2D1l: 13, dt: true },
+        { fb: 2, m1Tl: 30, m1D1r: 14, m1D1l: 4, m2Mul: 5, m2Tl: 14, m2D1r: 28, m2D1l: 15, c2Mul: 1, c2Tl: 6, c2D1r: 25, c2D1l: 13, dt: true },
+        { fb: 0, m1Tl: 26, m1D1r: 18, m1D1l: 6, m2Mul: 6, m2Tl: 18, m2D1r: 29, m2D1l: 15, c2Mul: 3, c2Tl: 10, c2D1r: 24, c2D1l: 13, dt: true },
+        { fb: 1, m1Tl: 34, m1D1r: 12, m1D1l: 4, m2Mul: 7, m2Tl: 14, m2D1r: 28, m2D1l: 15, c2Mul: 2, c2Tl: 6, c2D1r: 26, c2D1l: 14, dt: false },
+        // ブライトピアノ / エレグラ (太い低音 1:1 ボディ + 2倍音/3倍音弦ブライトペア)
+        { fb: 1, m1Tl: 28, m1D1r: 14, m1D1l: 5, m2Mul: 2, m2Tl: 22, m2D1r: 22, m2D1l: 15, c2Mul: 2, c2Tl: 8, c2D1r: 20, c2D1l: 12, dt: true },
+        { fb: 2, m1Tl: 32, m1D1r: 16, m1D1l: 6, m2Mul: 3, m2Tl: 20, m2D1r: 22, m2D1l: 15, c2Mul: 3, c2Tl: 10, c2D1r: 22, c2D1l: 13, dt: true },
+        // ナイロンギター / 撥弦 (クリーン 1:1 ボディ + 2..4x プラックペア)
+        { fb: 0, m1Tl: 34, m1D1r: 18, m1D1l: 6, m2Mul: 2, m2Tl: 24, m2D1r: 24, m2D1l: 15, c2Mul: 1, c2Tl: 8, c2D1r: 20, c2D1l: 12, dt: false },
+        { fb: 1, m1Tl: 34, m1D1r: 18, m1D1l: 6, m2Mul: 4, m2Tl: 24, m2D1r: 24, m2D1l: 15, c2Mul: 4, c2Tl: 12, c2D1r: 22, c2D1l: 13, dt: false },
         // チェンバロ / 撥弦 (1:1 + 3倍音キャリア控えめ変調で 1f..4f 充実・高次暴走なし)
         { fb: 1, m1Tl: 28, m1D1r: 12, m1D1l: 3, m2Mul: 1, m2Tl: 32, m2D1r: 14, m2D1l: 4, c2Mul: 3, c2Tl: 8, c2D1r: carrierEg.d1r, c2D1l: carrierEg.d1l, dt: false },
         { fb: 2, m1Tl: 30, m1D1r: 10, m1D1l: 3, m2Mul: 2, m2Tl: 34, m2D1r: 14, m2D1l: 5, c2Mul: 2, c2Tl: 6, c2D1r: carrierEg.d1r, c2D1l: carrierEg.d1l, dt: false },
+        // ホンキートンク / ハードハンマーピアノ系 (瞬間高次ハンマー打撃 + 太い基音/2倍音ボディ)
+        { fb: 1, m1Tl: 28, m1D1r: 18, m1D1l: 6, m2Mul: 8, m2Tl: 12, m2D1r: 28, m2D1l: 15, c2Mul: 1, c2Tl: 4, c2D1r: 26, c2D1l: 14, dt: true },
+        { fb: 1, m1Tl: 30, m1D1r: 16, m1D1l: 6, m2Mul: 9, m2Tl: 14, m2D1r: 27, m2D1l: 15, c2Mul: 2, c2Tl: 6, c2D1r: 25, c2D1l: 14, dt: true },
+        { fb: 2, m1Tl: 26, m1D1r: 16, m1D1l: 5, m2Mul: 12, m2Tl: 14, m2D1r: 24, m2D1l: 15, c2Mul: 1, c2Tl: 4, c2D1r: 24, c2D1l: 13, dt: true },
+        // クリーンチェンバロ撥弦系 (FB=2..3 で歪み・ノイズなし)
+        { fb: 2, m1Tl: 24, m1D1r: 14, m1D1l: 4, m2Mul: 3, m2Tl: 24, m2D1r: 20, m2D1l: 12, c2Mul: 2, c2Tl: 6, c2D1r: Math.min(31, carrierEg.d1r + 2), c2D1l: Math.max(carrierEg.d1l, 6), dt: false },
+        { fb: 3, m1Tl: 24, m1D1r: 12, m1D1l: 3, m2Mul: 2, m2Tl: 24, m2D1r: 18, m2D1l: 10, c2Mul: 3, c2Tl: 6, c2D1r: Math.min(31, carrierEg.d1r + 2), c2D1l: Math.max(carrierEg.d1l, 6), dt: false },
       ];
+      if (isRichHarmonicDecay) {
+        kbConfigs.push(
+          { fb: 5, m1Tl: 12, m1D1r: 10, m1D1l: 4, m2Mul: 1, m2Tl: 16, m2D1r: 14, m2D1l: 6, c2Mul: 2, c2Tl: 3, c2D1r: carrierEg.d1r, c2D1l: carrierEg.d1l, dt: false },
+          { fb: 5, m1Tl: 14, m1D1r: 12, m1D1l: 4, m2Mul: 2, m2Tl: 16, m2D1r: 14, m2D1l: 6, c2Mul: 3, c2Tl: 4, c2D1r: carrierEg.d1r, c2D1l: carrierEg.d1l, dt: false },
+          { fb: 4, m1Tl: 14, m1D1r: 10, m1D1l: 4, m2Mul: 2, m2Tl: 16, m2D1r: 14, m2D1l: 8, c2Mul: 1, c2Tl: 4, c2D1r: carrierEg.d1r, c2D1l: carrierEg.d1l, dt: false }
+        );
+      }
       let bestKb: { tone: FmToneData; metrics: PerceptualLossMetrics } | null = null;
       for (const cfg of kbConfigs) {
         const cand = createEmptyTone(4, cfg.fb, 'ALG4_KEYBOARD');
@@ -1130,11 +1272,16 @@ export async function estimateFmToneFromAnalysis(
   }
 
   // --- Family E: Horner フォルマント 2キャリア (ALG 4) ---
+  const harmDbForFormant = analysis.bodyHarmonicsDb ?? analysis.harmonicSegments[1];
+  let maxUpperHarmDb = 0;
+  for (let h = 3; h <= 12; h++) {
+    const v = harmDbForFormant[h - 1] ?? 0;
+    if (v > maxUpperHarmDb) maxUpperHarmDb = v;
+  }
   if (analysis.pitchConfidence >= 0.48) {
-    const harmDb = analysis.bodyHarmonicsDb ?? analysis.harmonicSegments[1];
     const ranked: { mul: number; val: number }[] = [];
-    for (let h = 2; h <= Math.min(8, MR_HARMONIC_COUNT); h++) {
-      ranked.push({ mul: h, val: harmDb[h - 1] ?? 0 });
+    for (let h = 2; h <= Math.min(12, MR_HARMONIC_COUNT); h++) {
+      ranked.push({ mul: h, val: harmDbForFormant[h - 1] ?? 0 });
     }
     ranked.sort((a, b) => b.val - a.val);
     const formantMuls = ranked
@@ -1145,43 +1292,67 @@ export async function estimateFmToneFromAnalysis(
       formantMuls.push(3);
     }
 
+    const fbPool =
+      usedEnvelopeKind === 'sustain'
+        ? [0, 2, 4]
+        : [analysis.oddEvenRatio >= 0.58 ? 0 : 1];
+    const tlPairs: [number, number][] =
+      usedEnvelopeKind === 'sustain'
+        ? [
+          [0, 0],
+          [0, 6],
+          [6, 0],
+          [12, 0],
+        ]
+        : [
+          [0, 4],
+          [0, 8],
+          [0, 14],
+        ];
     let bestFormant: { tone: FmToneData; metrics: PerceptualLossMetrics } | null = null;
     for (const fMul of formantMuls) {
       for (const m1Mul of analysis.oddEvenRatio >= 0.58 ? [1, 2] : [1]) {
-        for (const [c1Tl, c2Tl] of [
-          [0, 4],
-          [0, 10],
-          [6, 0],
-        ]) {
-          for (const m2Tl of [20, 30, 127]) {
-            const cand = createEmptyTone(4, analysis.oddEvenRatio >= 0.58 ? 0 : 1, 'ALG4_FORMANT');
-            cand.ops[0] = {
-              ...createSilentOp(),
-              tl: 26,
-              mul: m1Mul,
-              ar: baseModAr,
-              d1r: 0,
-              d1l: 0,
-              d2r: baseModD2r,
-              rr: 0,
-            };
-            cand.ops[1] = { ...createSilentOp(), ...carrierEg, tl: c1Tl, mul: 1 };
-            cand.ops[2] = {
-              ...createSilentOp(),
-              tl: m2Tl,
-              mul: 1,
-              ar: baseModAr,
-              d1r: 0,
-              d1l: 0,
-              d2r: baseModD2r,
-              rr: 0,
-            };
-            cand.ops[3] = { ...createSilentOp(), ...carrierEg, tl: c2Tl, mul: fMul };
-            const m = evaluateScreen(cand);
-            if (!bestFormant || m.totalLoss < bestFormant.metrics.totalLoss) {
-              bestFormant = { tone: cand, metrics: m };
+        for (const fb of fbPool) {
+          for (const [c1Tl, c2Tl] of tlPairs) {
+            for (const m2Tl of [20, 30, 127]) {
+              const cand = createEmptyTone(4, fb, 'ALG4_FORMANT');
+              cand.ops[0] = {
+                ...createSilentOp(),
+                tl: 26,
+                mul: m1Mul,
+                ar: baseModAr,
+                d1r: 0,
+                d1l: 0,
+                d2r: baseModD2r,
+                rr: 0,
+              };
+              cand.ops[1] = { ...createSilentOp(), ...carrierEg, tl: c1Tl, mul: 1 };
+              cand.ops[2] = {
+                ...createSilentOp(),
+                tl: m2Tl,
+                mul: 1,
+                ar: baseModAr,
+                d1r: usedEnvelopeKind === 'decay' ? 16 : 0,
+                d1l: usedEnvelopeKind === 'decay' ? 8 : 0,
+                d2r: usedEnvelopeKind === 'decay' ? Math.max(12, baseModD2r) : baseModD2r,
+                rr: usedEnvelopeKind === 'decay' ? 4 : 0,
+              };
+              cand.ops[3] = {
+                ...createSilentOp(),
+                ...carrierEg,
+                tl: c2Tl,
+                mul: fMul,
+                d1r:
+                  usedEnvelopeKind === 'decay' && fMul >= 3
+                    ? Math.min(28, carrierEg.d1r + 4)
+                    : carrierEg.d1r,
+              };
+              const m = evaluateScreen(cand);
+              if (!bestFormant || m.totalLoss < bestFormant.metrics.totalLoss) {
+                bestFormant = { tone: cand, metrics: m };
+              }
+              await maybeYield();
             }
-            await maybeYield();
           }
         }
       }
@@ -1207,11 +1378,27 @@ export async function estimateFmToneFromAnalysis(
     }
   }
 
+  // --- Family F-2: ALG 6 金属 Tine エレピ・鍵盤専用ファミリー ---
+  if (usedEnvelopeKind === 'decay' && !isLowFreq && !fullProfile.isPercussive) {
+    const tineSeeds = buildElectricPianoTineSeeds(analysis, carrierEg);
+    let bestTine: { tone: FmToneData; metrics: PerceptualLossMetrics } | null = null;
+    for (const seed of tineSeeds) {
+      const m = evaluateScreen(seed);
+      if (!bestTine || m.totalLoss < bestTine.metrics.totalLoss) {
+        bestTine = { tone: seed, metrics: m };
+      }
+      await maybeYield();
+    }
+    if (bestTine) {
+      pushCandidate(bestTine.tone, bestTine.metrics, 'ALG6_TINE');
+    }
+  }
+
   // --- Family G: 正しい結線の直列複合変調 (ALG 2 / ALG 3) ---
   // ALG 2: (OP1[FB] + (OP2 -> OP3)) -> OP4
   // ALG 3: ((OP1[FB] -> OP2) + OP3) -> OP4
   {
-    const transientD1r = findDecayRateForDbAndMs(18, Math.max(12, transientDurationMs), ksr, 12, 30);
+    const transientD1r = findDecayRateForDbAndMs(18, Math.max(12, transientDurationMs), ksr, 18, 30);
     let bestSerial: { tone: FmToneData; metrics: PerceptualLossMetrics } | null = null;
 
     // ALG 2: OP1=定常/主変調, OP2->OP3=補助またはアタック変調鎖, OP4=キャリア
@@ -1220,24 +1407,24 @@ export async function estimateFmToneFromAnalysis(
     for (const m2Mul of isLowFreq ? [1, 2, 4] : [1, 2, 3, 6]) {
       for (const m3Mul of [1, 2, 3]) {
         for (const isTransientChain of allowTransientChain ? [true, false] : [false]) {
-          const cand = createEmptyTone(2, Math.min(primary2Op.fb, 4), 'ALG2_SERIAL');
+          const cand = createEmptyTone(2, Math.min(primary2Op.fb, 3), 'ALG2_SERIAL');
           cand.ops[0] = {
             ...primary2Op.ops[0],
-            tl: clamp(primary2Op.ops[0].tl, 16, 60),
+            tl: clamp(primary2Op.ops[0].tl, 20, 60),
           };
           cand.ops[1] = {
             ...createSilentOp(),
-            tl: isTransientChain ? 16 : 26,
+            tl: isTransientChain ? 18 : 26,
             mul: m2Mul,
             ar: isTransientChain ? 31 : baseModAr,
-            d1r: isTransientChain ? Math.max(10, transientD1r - 2) : 0,
+            d1r: isTransientChain ? Math.max(18, transientD1r - 2) : 0,
             d1l: isTransientChain ? 15 : 0,
             d2r: isTransientChain ? 18 : baseModD2r,
             rr: isTransientChain ? 12 : 0,
           };
           cand.ops[2] = {
             ...createSilentOp(),
-            tl: isTransientChain ? 14 : 28,
+            tl: isTransientChain ? 18 : 28,
             mul: m3Mul,
             ar: isTransientChain ? 31 : baseModAr,
             d1r: isTransientChain ? transientD1r : 0,
@@ -1271,7 +1458,7 @@ export async function estimateFmToneFromAnalysis(
         };
         cand.ops[1] = {
           ...primary2Op.ops[0],
-          tl: clamp(primary2Op.ops[0].tl, 16, 56),
+          tl: clamp(primary2Op.ops[0].tl, 20, 56),
         };
         cand.ops[2] = {
           ...createSilentOp(),
@@ -1346,6 +1533,51 @@ export async function estimateFmToneFromAnalysis(
         }
       }
     }
+    // グロッケン・鐘系向けに高次金属部分音 (5.20x〜8x) を直接狙う追加シード
+    for (const [c2Mul, c2Dt2, m2Mul, m2Dt2] of [
+      [3, 3, 5, 0],
+      [5, 0, 3, 3],
+      [8, 0, 5, 1],
+    ] as const) {
+      for (const c2Tl of [4, 10]) {
+        const bell = createEmptyTone(4, 0, 'BELL_CHIME');
+        bell.ops[0] = {
+          ...createSilentOp(),
+          tl: 28,
+          mul: 2,
+          ar: 31,
+          d1r: 20,
+          d1l: 12,
+          d2r: 14,
+          rr: 8,
+        };
+        bell.ops[1] = { ...createSilentOp(), ...carrierEg, tl: 0, mul: 1 };
+        bell.ops[2] = {
+          ...createSilentOp(),
+          tl: 16,
+          mul: m2Mul,
+          dt2: m2Dt2,
+          ar: 31,
+          d1r: 18,
+          d1l: 10,
+          d2r: 12,
+          rr: 8,
+        };
+        bell.ops[3] = {
+          ...createSilentOp(),
+          ...carrierEg,
+          tl: c2Tl,
+          mul: c2Mul,
+          dt2: c2Dt2,
+          d1r: Math.min(28, carrierEg.d1r + 2),
+        };
+        const m = evaluateScreen(bell);
+        if (!bestBell || m.totalLoss < bestBell.metrics.totalLoss) {
+          bestBell = { tone: bell, metrics: m };
+        }
+        await maybeYield();
+      }
+    }
     if (bestBell) {
       pushCandidate(bestBell.tone, bestBell.metrics, 'BELL_CHIME');
     }
@@ -1418,9 +1650,15 @@ export async function estimateFmToneFromAnalysis(
   }
   if (usedEnvelopeKind === 'decay' && !fullProfile.isPercussive) {
     priorityFamilies.push('ALG4_KEYBOARD', 'ALG4_ATTACK');
+    if (!isLowFreq) {
+      priorityFamilies.push('ALG6_TINE');
+    }
+  }
+  if (maxUpperHarmDb >= 0.72 && analysis.pitchConfidence >= 0.48) {
+    priorityFamilies.push('ALG4_FORMANT');
   }
   for (const fam of priorityFamilies) {
-    if (finalists.length >= 6 || seenFamilies.has(fam)) continue;
+    if (finalists.length >= 7 || seenFamilies.has(fam)) continue;
     const match = candidatePool.find((c) => c.family === fam);
     if (match) {
       seenFamilies.add(fam);
@@ -1456,21 +1694,32 @@ export async function estimateFmToneFromAnalysis(
     };
 
     const isCymbalFamily = finalists[fIdx].family === 'PERC_CYMBAL';
-    const isChaosNoiseFamily =
-      finalists[fIdx].family === 'ALG4_NOISE_TONE' ||
+    const isAlg4NoiseTone = finalists[fIdx].family === 'ALG4_NOISE_TONE';
+    const isPercFamily =
       isCymbalFamily ||
+      finalists[fIdx].family === 'PERC_METAL' ||
       finalists[fIdx].family === 'PERC_SNARE';
-    const isNoiseOrPercFamily = isChaosNoiseFamily || finalists[fIdx].family === 'PERC_METAL';
-    // 減衰音 (ピアノ・鍵盤・撥弦) の本体は FB<=3 に制限してボディのブラス化を防止する
-    // 離散金属シマー (PERC_METAL) は FB<=5、カオスノイズ系 (PERC_CYMBAL / SNARE / BREATH) は FB<=7
-    const maxAllowedFb = isChaosNoiseFamily ? 7 : isNoiseOrPercFamily ? 5 : usedEnvelopeKind === 'decay' ? 3 : 5;
+    const hasHighNoiseNeed =
+      fullProfile.isPercussive || (analysis.breathNoiseRatio ?? 0) >= 0.25;
+    // 非打楽器・低ブレスの ALG4_NOISE_TONE は FB<=5 に抑え、減衰音本体は通常 FB<=3（高倍音リッチ減衰音の ALG>=4 のみ FB<=5）
+    const maxAllowedFb = isAlg4NoiseTone
+      ? hasHighNoiseNeed
+        ? 7
+        : 5
+      : isPercFamily
+        ? 7
+        : usedEnvelopeKind === 'decay'
+          ? isRichHarmonicDecay && current.alg >= 4
+            ? 5
+            : 3
+          : 5;
     // カオスシンバル (PERC_CYMBAL) は FB=6..7 のカオス帯域を維持して「チーン」への劣化を防ぐ
     const minAllowedFb = isCymbalFamily ? 6 : 0;
     const isHardAttack =
       usedEnvelopeKind === 'decay'
         ? analysis.attackMs <= 14 ||
-          (analysis.attackTransientStrength ?? 0) >= 0.25 ||
-          isBrightAttackDecay
+        (analysis.attackTransientStrength ?? 0) >= 0.25 ||
+        isBrightAttackDecay
         : analysis.attackMs <= 6 && (analysis.attackTransientStrength ?? 0) >= 0.25;
 
     // 2ラウンドの結合座標降下最適化
@@ -1496,7 +1745,20 @@ export async function estimateFmToneFromAnalysis(
           for (const extra of [0, compDelta]) {
             const cand = cloneTone(current);
             cand.fb = fb;
-            const minOp0Tl = isOpCarrier(cand.alg, 0) || isNoiseOrPercFamily ? 0 : usedEnvelopeKind === 'decay' && cand.ops[0].d1l < 5 ? 24 : 12;
+            const minOp0Tl =
+              isOpCarrier(cand.alg, 0) || isPercFamily || (isAlg4NoiseTone && hasHighNoiseNeed)
+                ? 0
+                : cand.alg <= 3
+                  ? cand.ops[0].d1l >= 12
+                    ? 16
+                    : 20
+                  : isRichHarmonicDecay && cand.alg >= 4
+                    ? cand.ops[0].d1l < 5
+                      ? 14
+                      : 12
+                    : usedEnvelopeKind === 'decay' && cand.ops[0].d1l < 5
+                      ? 24
+                      : 12;
             const maxOp0Tl = isCymbalFamily ? 8 : 90;
             cand.ops[0].tl = clamp(baseTl0 + extra, minOp0Tl, maxOp0Tl);
             await tryTone(cand);
@@ -1529,15 +1791,34 @@ export async function estimateFmToneFromAnalysis(
           }
           if (current.ops[mIdx].tl >= 115) continue;
         }
-        // ノイズ・シンバル系では FB=7 フルドライブカオス発振のため TL=0..8 を維持し、
-        // 減衰音 (ピアノ・鍵盤等) の定常モジュレータ (D1L<5) は TL>=24 を保ってボディのブラス化を防ぐ
-        const minTl = isNoiseOrPercFamily
+        // ノイズ・シンバル系 (および ALG4_NOISE_TONE のノイズ側 OP1 のみ) では TL=0.. を維持し、
+        // ALG4_NOISE_TONE の本体側 OP3 や通常減衰音では段階的 minTl を課して過変調・ボディ高倍音残りを防止
+        const hasModNoisePrivilege = isPercFamily || (isAlg4NoiseTone && mIdx === 0);
+        const isFastTransientMod =
+          current.ops[mIdx].d1l >= 14 && current.ops[mIdx].d1r >= 20;
+        const isMidDecayMod =
+          current.ops[mIdx].d1l >= 8 && current.ops[mIdx].d1r >= 15;
+        const minTl = hasModNoisePrivilege
           ? 0
-          : usedEnvelopeKind === 'decay' && current.ops[mIdx].d1l < 5 && current.ops[mIdx].mul <= 2
-            ? 24
-            : current.ops[mIdx].mul >= 6
-              ? 12
-              : 10;
+          : current.alg <= 3
+            ? current.ops[mIdx].d1l >= 12
+              ? 16
+              : 20
+            : usedEnvelopeKind === 'decay'
+              ? isRichHarmonicDecay
+                ? isFastTransientMod
+                  ? 10
+                  : 14
+                : isFastTransientMod
+                  ? 12
+                  : isMidDecayMod
+                    ? 18
+                    : current.ops[mIdx].mul <= 2
+                      ? 24
+                      : 22
+              : current.ops[mIdx].mul >= 6
+                ? 12
+                : 10;
         const maxTl = isCymbalFamily && mIdx === 0 ? 8 : 90;
 
         // TL 微調整
@@ -1570,12 +1851,20 @@ export async function estimateFmToneFromAnalysis(
           }
         }
 
-        // D1R 微調整
+        // D1R 微調整 (アタック専用 d1l >= 15 または TL<18 の強変調 decay は minD1r = 18 でボディへの漏れを防止)
         if (current.ops[mIdx].d1r > 0 || current.ops[mIdx].d1l > 0) {
           const baseD1r = current.ops[mIdx].d1r;
+          const minD1r =
+            current.ops[mIdx].d1l >= 15 ||
+            (!hasModNoisePrivilege &&
+              usedEnvelopeKind === 'decay' &&
+              !isRichHarmonicDecay &&
+              current.ops[mIdx].tl < 18)
+              ? 18
+              : 1;
           for (const delta of rateSteps) {
             const cand = cloneTone(current);
-            cand.ops[mIdx].d1r = clamp(baseD1r + delta, 1, 31);
+            cand.ops[mIdx].d1r = clamp(baseD1r + delta, minD1r, 31);
             await tryTone(cand);
           }
         }
@@ -1594,11 +1883,21 @@ export async function estimateFmToneFromAnalysis(
           }
         }
 
-        // モジュレータ AR の最適化 (ハードアタック音色では AR=31 を維持し丸まりを防ぐ)
+        // モジュレータ AR の最適化 (ハードアタック音色では AR=31 を維持、非スウェル持続音では AR >= carrierAr+2 を保持)
         if (round === 0 && !isHardAttack) {
+          const mainCarIdx = carrierIndices.find((c) => current.ops[c].tl < 100) ?? carrierIndices[0];
+          const minModAr =
+            usedEnvelopeKind === 'sustain' && !isGenuineBrassSwell
+              ? Math.min(31, current.ops[mainCarIdx].ar + 2)
+              : 8;
           const baseAr = current.ops[mIdx].ar;
           const arCands = Array.from(
-            new Set([clamp(baseAr - 4, 8, 31), clamp(baseAr - 2, 8, 31), clamp(baseAr + 3, 8, 31), 31])
+            new Set([
+              clamp(baseAr - 4, minModAr, 31),
+              clamp(baseAr - 2, minModAr, 31),
+              clamp(baseAr + 3, minModAr, 31),
+              31,
+            ])
           );
           for (const ar of arCands) {
             const cand = cloneTone(current);
@@ -1608,16 +1907,44 @@ export async function estimateFmToneFromAnalysis(
         }
       }
 
-      // (3) キャリア群の相対 TL バランス調整 (複数キャリア時)
+      // (3) キャリア群の相対 TL バランス調整と高次キャリア個別 D1R 最適化 (複数キャリア時)
       const activeCarriers = carrierIndices.filter((c) => current.ops[c].tl < 105);
       if (activeCarriers.length >= 2) {
         for (const cIdx of activeCarriers) {
           const baseTl = current.ops[cIdx].tl;
-          const minCarTl = current.ops[cIdx].dt2 > 0 ? 10 : 0;
+          const minCarTl =
+            current.ops[cIdx].dt2 > 0
+              ? 10
+              : isAlg4NoiseTone && !fullProfile.isPercussive && cIdx === 1
+                ? 14
+                : 0;
           for (const delta of tlSteps) {
             const cand = cloneTone(current);
             cand.ops[cIdx].tl = clamp(baseTl + delta, minCarTl, 52);
             await tryTone(cand);
+          }
+        }
+        if (usedEnvelopeKind === 'decay') {
+          const curBaseCarD1r = current.ops[activeCarriers[0]].d1r;
+          for (const cIdx of activeCarriers) {
+            if (cIdx === activeCarriers[0] || current.ops[cIdx].mul < 2) continue;
+            const baseD1r = current.ops[cIdx].d1r;
+            const d1rCands = Array.from(
+              new Set([
+                clamp(baseD1r - 3, curBaseCarD1r, 30),
+                baseD1r,
+                clamp(baseD1r + 3, curBaseCarD1r, 30),
+                clamp(baseD1r + 6, curBaseCarD1r, 30),
+                clamp(baseD1r + 10, curBaseCarD1r, 30),
+                clamp(baseD1r + 14, curBaseCarD1r, 30),
+              ])
+            );
+            for (const d1r of d1rCands) {
+              if (d1r === current.ops[cIdx].d1r) continue;
+              const cand = cloneTone(current);
+              cand.ops[cIdx].d1r = d1r;
+              await tryTone(cand);
+            }
           }
         }
       }
@@ -1631,7 +1958,16 @@ export async function estimateFmToneFromAnalysis(
         key: 'ar' | 'd1r' | 'd1l' | 'd2r' | 'rr',
         val: number
       ) => {
+        const prevBaseD1r = cand.ops[baseCarIdx].d1r;
         for (const cIdx of activeCarriers) {
+          if (
+            key === 'd1r' &&
+            cIdx !== baseCarIdx &&
+            cand.ops[cIdx].mul >= 2 &&
+            cand.ops[cIdx].d1r > prevBaseD1r + 2
+          ) {
+            continue;
+          }
           if (cand.ops[cIdx].d1l < 12 || cIdx === baseCarIdx) {
             cand.ops[cIdx][key] = val;
           }
@@ -1640,11 +1976,16 @@ export async function estimateFmToneFromAnalysis(
 
       // (carrier.AR, mod.AR) 連動最適化 (ハードアタック音色では AR=31 を維持)
       if (!isHardAttack) {
+        const extraReedArs =
+          usedEnvelopeKind === 'sustain' && !isGenuineBrassSwell && analysis.attackMs <= 45
+            ? [22, 25, 28]
+            : [];
         const arCands = Array.from(
           new Set([
             clamp(curCar.ar - 3, 8, 31),
             clamp(curCar.ar - 1, 8, 31),
             clamp(curCar.ar + 2, 8, 31),
+            ...extraReedArs,
             ...(analysis.attackMs <= 12 ? [31] : []),
           ])
         );
@@ -1652,11 +1993,16 @@ export async function estimateFmToneFromAnalysis(
           if (ar === curCar.ar) continue;
           const cand = cloneTone(current);
           applyMainCarrierParam(cand, 'ar', ar);
-          // sustain かつソフトアタック時は発音中モジュレータの AR も連動させる
-          if (usedEnvelopeKind === 'sustain' && ar <= 25) {
+          // sustain かつ真のブラススウェル時のみ発音中モジュレータ AR を遅らせて開く。
+          // リード/アコーディオン等では mod.ar >= min(31, ar + 2) を強制しアタックのブラス化を防止
+          if (usedEnvelopeKind === 'sustain') {
             for (const mIdx of modIndices) {
               if (cand.ops[mIdx].tl < 105 && cand.ops[mIdx].d1l < 15) {
-                cand.ops[mIdx].ar = Math.min(cand.ops[mIdx].ar, clamp(ar + 2, 8, 26));
+                if (isGenuineBrassSwell && ar <= 25) {
+                  cand.ops[mIdx].ar = Math.min(cand.ops[mIdx].ar, clamp(ar + 2, 8, 26));
+                } else if (!isGenuineBrassSwell) {
+                  cand.ops[mIdx].ar = Math.max(cand.ops[mIdx].ar, Math.min(31, ar + 2));
+                }
               }
             }
           }

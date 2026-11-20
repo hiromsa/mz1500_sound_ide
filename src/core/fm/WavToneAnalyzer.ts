@@ -363,29 +363,31 @@ function computeFftPower(pcm: Float32Array, startSample: number, len: number): v
 }
 
 /**
- * YIN 風の差分関数と高調波整合性を使って基本周波数 (f0) と信頼度を推定する。
+ * YIN の差分関数と 2048 点長窓 FFT の統一 Harmonic Comb スコアリングを使って
+ * 基本周波数 (f0) と信頼度を推定する。
  */
 export function estimatePitch(
   pcm: Float32Array,
   sampleRate: number
 ): { f0Hz: number; midiNote: number; confidence: number; hasSubHarmonic: boolean } {
-  const minFreq = 50; // G1
-  const maxFreq = 1760; // A6
-  const minLag = Math.max(2, Math.floor(sampleRate / maxFreq));
+  const minFreq = 42; // E1 (バスドラム・低音ベース対応)
+  const maxYinFreq = 1760; // A6
+  const maxAbsFreq = 3800; // ホイッスル等の超高音パーカッション対応
+  const minLag = Math.max(2, Math.floor(sampleRate / maxYinFreq));
   const maxLag = Math.min(Math.floor(sampleRate / minFreq), Math.floor(pcm.length / 2));
 
   if (maxLag <= minLag + 2 || pcm.length < maxLag * 2) {
     return { f0Hz: 261.63, midiNote: 60, confidence: 0, hasSubHarmonic: false };
   }
 
-  // アタックの過渡ノイズが落ち着いたボディ区間 (40ms〜180ms 付近でエネルギーが最大の箇所) を選ぶ
+  // 15ms〜160ms 付近でエネルギーが最大の区間を選ぶ (木琴等の速減衰音でも十分なS/Nを確保)
   const windowSize = Math.min(maxLag, Math.floor(pcm.length / 2));
   const maxStart = Math.max(0, pcm.length - windowSize - maxLag);
-  const scanStart = Math.min(maxStart, Math.floor(sampleRate * 0.04));
-  const scanEnd = Math.min(maxStart, Math.floor(sampleRate * 0.18));
+  const scanStart = Math.min(maxStart, Math.floor(sampleRate * 0.015));
+  const scanEnd = Math.min(maxStart, Math.floor(sampleRate * 0.16));
   let startOffset = scanStart;
   let bestWinEnergy = -1;
-  const scanStep = Math.max(1, Math.floor(sampleRate * 0.02));
+  const scanStep = Math.max(1, Math.floor(sampleRate * 0.015));
   for (let s = scanStart; s <= scanEnd; s += scanStep) {
     let e = 0;
     for (let i = 0; i < windowSize; i += 2) {
@@ -417,252 +419,370 @@ export function estimatePitch(
   }
 
   const threshold = 0.2;
-  let bestTau = -1;
+  let primaryYinTau = -1;
   for (let tau = minLag; tau < maxLag; tau++) {
     if (cmndf[tau] < threshold) {
       while (tau + 1 <= maxLag && cmndf[tau + 1] < cmndf[tau]) {
         tau++;
       }
-      bestTau = tau;
+      primaryYinTau = tau;
       break;
     }
   }
-
-  if (bestTau === -1) {
+  if (primaryYinTau === -1) {
     let minVal = Infinity;
     for (let tau = minLag; tau <= maxLag; tau++) {
       if (cmndf[tau] < minVal) {
         minVal = cmndf[tau];
-        bestTau = tau;
+        primaryYinTau = tau;
       }
     }
   }
-
-  if (bestTau <= 0) {
+  if (primaryYinTau <= 0) {
     return { f0Hz: 261.63, midiNote: 60, confidence: 0, hasSubHarmonic: false };
   }
 
-  const initialConfidence = Math.max(0, Math.min(1, 1 - cmndf[bestTau]));
-  let hasSubHarmonic = false;
-
-  // オクターブ下誤検出の補正 (真の基音が 2*fLow にあり、fLow が極めて弱いサブハーモニック/ノイズの場合のみ補正)
-  const halfTau = Math.round(bestTau / 2);
-  if (halfTau >= minLag) {
-    const measureTone = (freq: number): number => {
-      if (freq >= sampleRate * 0.45) return 0;
-      const omega = (2 * Math.PI * freq) / sampleRate;
-      const coeff = 2 * Math.cos(omega);
-      let q1 = 0;
-      let q2 = 0;
-      for (let j = 0; j < windowSize; j++) {
-        const q0 = coeff * q1 - q2 + pcm[startOffset + j];
-        q2 = q1;
-        q1 = q0;
-      }
-      return Math.sqrt(Math.max(0, q1 * q1 + q2 * q2 - q1 * q2 * coeff));
-    };
-    const fLow = sampleRate / bestTau;
-    const amp1 = measureTone(fLow);
-    const amp2 = measureTone(fLow * 2);
-    const amp3 = measureTone(fLow * 3);
-    // ピアノや低音ベース等は第2倍音 (amp2) が基音 (amp1) より強いことがあるため、
-    // 低音 (fLow < 175Hz) では基音がほぼ消失している場合にのみオクターブ上へ補正する
-    const shouldOctaveUp =
-      fLow < 175
-        ? amp1 < amp2 * 0.18 || (cmndf[halfTau] < 0.1 && amp1 < amp2 * 0.28)
-        : (cmndf[halfTau] < 0.14 && amp1 < amp2 * 0.35) ||
-          (amp1 < amp2 * 0.25 && amp3 < amp2 * 0.45);
-    if (shouldOctaveUp) {
-      let localBest = halfTau;
-      for (let t = Math.max(minLag, halfTau - 2); t <= Math.min(maxLag, halfTau + 2); t++) {
-        if (cmndf[t] < cmndf[localBest]) localBest = t;
-      }
-      bestTau = localBest;
-      if (amp1 >= amp2 * 0.18) {
-        hasSubHarmonic = true;
+  const parabolicYinHz = (tau: number): number => {
+    let refined = tau;
+    if (tau > minLag && tau < maxLag) {
+      const s0 = cmndf[tau - 1];
+      const s1 = cmndf[tau];
+      const s2 = cmndf[tau + 1];
+      const denom = 2 * (2 * s1 - s2 - s0);
+      if (Math.abs(denom) > 1e-9) {
+        refined = tau + Math.max(-0.5, Math.min(0.5, (s2 - s0) / denom));
       }
     }
-  }
-
-  let refinedTau = bestTau;
-  if (bestTau > minLag && bestTau < maxLag) {
-    const s0 = cmndf[bestTau - 1];
-    const s1 = cmndf[bestTau];
-    const s2 = cmndf[bestTau + 1];
-    const denom = 2 * (2 * s1 - s2 - s0);
-    if (Math.abs(denom) > 1e-9) {
-      refinedTau = bestTau + (s2 - s0) / denom;
-    }
-  }
-
-  let f0Hz = Math.max(minFreq, Math.min(maxFreq, sampleRate / refinedTau));
-
-  // スペクトル上の高調波エネルギー一致度も加味して pitchConfidence を安定化する (オルガン等の対策)
-  computeFftPower(pcm, startOffset, Math.min(FFT_SIZE, pcm.length - startOffset));
-  const binHz = sampleRate / FFT_SIZE;
-
-  const parabolicPeakHz = (k: number): number => {
-    const pL = fftPowerBuf[k - 1];
-    const pC = fftPowerBuf[k];
-    const pR = fftPowerBuf[k + 1];
-    const denomP = pL - 2 * pC + pR;
-    const shift = Math.abs(denomP) > 1e-12 ? (0.5 * (pL - pR)) / denomP : 0;
-    return (k + Math.max(-0.5, Math.min(0.5, shift))) * binHz;
+    return sampleRate / Math.max(1, refined);
   };
 
-  // 非調和打楽器 (木琴・グロッケン等) で YIN が基音からわずかにずれたり倍音1/4等に吸い寄せられた場合、
-  // 近傍の支配的な実スペクトルピークへ補正する
-  const f0Bin = Math.max(1, Math.min(FFT_HALF - 1, Math.round(f0Hz / binHz)));
-  const f0BinPow = fftPowerBuf[f0Bin];
-  const f0LocalPow = Math.max(
-    fftPowerBuf[Math.max(1, f0Bin - 1)],
-    f0BinPow,
-    fftPowerBuf[Math.min(FFT_HALF - 1, f0Bin + 1)]
-  );
-  const searchMinK = Math.max(2, Math.floor(Math.max(minFreq, f0Hz * 0.45) / binHz));
-  const nearMinK = Math.max(2, Math.floor(Math.max(minFreq, f0Hz * 0.85) / binHz));
-  const searchMaxK = Math.min(FFT_HALF - 2, Math.ceil(Math.min(maxFreq, f0Hz * 1.12) / binHz));
-  let domPeakK = -1;
-  let domPeakPow = 0;
-  let nearPeakK = -1;
-  let nearPeakPow = 0;
-  for (let k = searchMinK; k <= searchMaxK; k++) {
-    const p = fftPowerBuf[k];
-    if (p > fftPowerBuf[k - 1] && p >= fftPowerBuf[k + 1]) {
-      if (p > domPeakPow) {
-        domPeakPow = p;
-        domPeakK = k;
-      }
-      if (k >= nearMinK && k !== f0Bin && p > nearPeakPow) {
-        nearPeakPow = p;
-        nearPeakK = k;
-      }
-    }
-  }
-  const snapPeakK =
-    nearPeakK > 0 && initialConfidence < 0.94 && nearPeakPow > f0BinPow * 2.4
-      ? nearPeakK
-      : domPeakK > 0 && f0Hz > 380 && domPeakPow > f0LocalPow * 8.0
-        ? domPeakK
-        : -1;
-  if (snapPeakK > 0) {
-    const peakHz = parabolicPeakHz(snapPeakK);
-    if (peakHz >= minFreq && peakHz <= maxFreq) {
-      f0Hz = peakHz;
-    }
-  }
-
-  // サブハーモニック 1/3..1/8 誤検出のリカバリ (Blown Bottle 等の 1/5 倍音ロック対策):
-  // f0Hz 自体がほぼ無エネルギーで、整数倍 k*f0Hz に巨大ピークがあり、1..(k-1)倍音も空の場合に真のピッチへ復帰する
-  let globalPeakK = -1;
-  let globalPeakPow = 0;
-  const gMinK = Math.max(2, Math.ceil(minFreq / binHz));
-  const gMaxK = Math.min(FFT_HALF - 2, Math.floor(Math.min(maxFreq, 1800) / binHz));
-  for (let k = gMinK; k <= gMaxK; k++) {
-    const p = fftPowerBuf[k];
-    if (p > fftPowerBuf[k - 1] && p >= fftPowerBuf[k + 1] && p > globalPeakPow) {
-      globalPeakPow = p;
-      globalPeakK = k;
-    }
-  }
-  if (globalPeakK > 0 && f0LocalPow < globalPeakPow * 0.12) {
-    const gHz = parabolicPeakHz(globalPeakK);
-    const ratio = gHz / f0Hz;
-    const mult = Math.round(ratio);
-    if (mult >= 2 && mult <= 8 && Math.abs(ratio - mult) <= 0.08 * mult) {
-      let hasLowerHarmonic = false;
-      const maxCheckM = Math.max(2, Math.floor(mult * 0.65));
-      for (let m = 2; m <= maxCheckM && m < mult; m++) {
-        const mk = Math.round((m * f0Hz) / binHz);
-        const mkPow = Math.max(
-          fftPowerBuf[Math.max(1, mk - 1)],
-          fftPowerBuf[mk],
-          fftPowerBuf[Math.min(FFT_HALF - 1, mk + 1)]
-        );
-        if (mkPow >= globalPeakPow * 0.12) {
-          hasLowerHarmonic = true;
-          break;
-        }
-      }
-      if (!hasLowerHarmonic && gHz >= minFreq && gHz <= maxFreq) {
-        f0Hz = gHz;
-      }
-    }
-  }
-
-  // 2048点長窓 FFT によるオクターブ整合性チェック (1オクターブ上/下誤ロック防止: チャーチオルガン・チューブラーベル等)
-  const hssFftSize = 2048;
+  // 高精細長窓 FFT によるスペクトル解析 (44.1kHz -> 8192pt, 22.05kHz -> 4096pt で約 5.4Hz/bin)
+  const hssFftSize = sampleRate >= 32000 ? 8192 : 4096;
   const hssHalf = hssFftSize >> 1;
   const hssBinHz = sampleRate / hssFftSize;
-  const hssPower = computeFftPowerSized(
-    pcm,
-    startOffset,
-    Math.min(hssFftSize, pcm.length - startOffset),
-    hssFftSize
+  const hssWinLen = Math.min(4096, pcm.length);
+  const fftStart = Math.max(
+    0,
+    Math.min(pcm.length - hssWinLen, startOffset - Math.floor(hssWinLen * 0.25))
   );
-  const measureLongBand = (freq: number): number => {
-    if (freq < 30 || freq >= sampleRate * 0.45) return 0;
-    const tol = Math.min(freq * 0.12, Math.max(hssBinHz * 1.4, freq * 0.03));
-    const k0 = Math.max(1, Math.floor((freq - tol) / hssBinHz));
-    const k1 = Math.min(hssHalf, Math.ceil((freq + tol) / hssBinHz));
-    let sum = 0;
-    for (let k = k0; k <= k1; k++) sum += hssPower[k];
-    return Math.sqrt(sum);
+  const hssPower = computeFftPowerSized(pcm, fftStart, hssWinLen, hssFftSize);
+
+  const parabolicLongPeakHz = (k: number): number => {
+    const pL = hssPower[Math.max(0, k - 1)];
+    const pC = hssPower[k];
+    const pR = hssPower[Math.min(hssHalf, k + 1)];
+    const denomP = pL - 2 * pC + pR;
+    const shift = Math.abs(denomP) > 1e-12 ? (0.5 * (pL - pR)) / denomP : 0;
+    return (k + Math.max(-0.5, Math.min(0.5, shift))) * hssBinHz;
   };
 
-  // (1) 1オクターブ下 (f0/2) に真の基音と奇数倍音 (1.5*f0, 2.5*f0) がある場合はオクターブ下へ戻す
-  //     (チューブラーベル等で 2倍音にロックされたケースの救済)
-  if (f0Hz >= 220) {
-    const fHalf = f0Hz * 0.5;
-    const aHalf1 = measureLongBand(fHalf);
-    const aHalf2 = measureLongBand(f0Hz);
-    const aHalf3 = measureLongBand(fHalf * 3);
-    const aHalf5 = measureLongBand(fHalf * 5);
-    const oddSupport = aHalf3 + aHalf5;
-    if (aHalf1 >= aHalf2 * 0.14 && oddSupport >= aHalf2 * 0.16) {
-      f0Hz = fHalf;
+  // 42..8500Hz の最大ピークパワー (dB 正規化の基準) と帯域別エネルギーを計算
+  const minPeakK = Math.max(2, Math.floor(minFreq / hssBinHz));
+  const maxLowPeakK = Math.min(hssHalf - 2, Math.ceil(maxYinFreq / hssBinHz));
+  const maxAbsPeakK = Math.min(hssHalf - 2, Math.ceil(3600 / hssBinHz));
+  const maxSpectrumK = Math.min(hssHalf - 1, Math.ceil(Math.min(8500, sampleRate * 0.45) / hssBinHz));
+
+  let globalMaxPow = 1e-12;
+  let lowBandPow = 0;
+  let highBandPow = 0;
+  const lowPeaks: { hz: number; pow: number }[] = [];
+  let strongestHighPeak: { hz: number; pow: number } | null = null;
+
+  for (let k = minPeakK; k <= maxSpectrumK; k++) {
+    const p = hssPower[k];
+    if (p > globalMaxPow) globalMaxPow = p;
+    if (k <= maxLowPeakK) {
+      lowBandPow += p;
+    } else if (k <= maxAbsPeakK) {
+      highBandPow += p;
     }
-  }
-  // (2) 1オクターブ下 (f0 < 175Hz) に誤ロックされたオルガン等:
-  //     基音 (f0) と奇数倍音 (3f0, 5f0) が弱く、偶数倍音 (2f0, 4f0, 6f0) が圧倒的なら 2*f0 が真の基音
-  if (f0Hz < 175 && f0Hz * 2 <= maxFreq) {
-    const a1 = measureLongBand(f0Hz);
-    const a2 = measureLongBand(f0Hz * 2);
-    const a3 = measureLongBand(f0Hz * 3);
-    const a4 = measureLongBand(f0Hz * 4);
-    const a5 = measureLongBand(f0Hz * 5);
-    const oddSum = a3 + a5;
-    const evenSum = a2 + a4;
-    if (a2 > a1 * 1.5 && oddSum < evenSum * 0.22 && a1 < a2 * 0.65) {
-      f0Hz = f0Hz * 2;
-      if (a1 >= a2 * 0.15) {
-        hasSubHarmonic = true;
+    if (p > hssPower[k - 1] && p >= hssPower[k + 1]) {
+      if (k <= maxLowPeakK) {
+        lowPeaks.push({ hz: parabolicLongPeakHz(k), pow: p });
+      } else if (k <= maxAbsPeakK) {
+        if (!strongestHighPeak || p > strongestHighPeak.pow) {
+          strongestHighPeak = { hz: parabolicLongPeakHz(k), pow: p };
+        }
       }
     }
   }
+  lowPeaks.sort((a, b) => b.pow - a.pow);
+
+  // 高域金属部分音が序盤支配的だがボディ後半に真の低音基音が鳴り残る場合 (Glockenspiel 等) を救済
+  let lateSustainedFundHz: number | null = null;
+  if (
+    strongestHighPeak &&
+    lowBandPow < highBandPow * 0.15 &&
+    pcm.length >= Math.floor(sampleRate * 0.3)
+  ) {
+    const lateStart = Math.max(
+      0,
+      Math.min(pcm.length - hssWinLen, Math.floor(sampleRate * 0.25))
+    );
+    const latePower = computeFftPowerSized(pcm, lateStart, hssWinLen, hssFftSize);
+    let lateMaxPow = 1e-12;
+    for (let k = minPeakK; k <= maxSpectrumK; k++) {
+      if (latePower[k] > lateMaxPow) lateMaxPow = latePower[k];
+    }
+    let bestLateLowK = -1;
+    let bestLateLowPow = 0;
+    for (let k = minPeakK; k <= maxLowPeakK; k++) {
+      const p = latePower[k];
+      if (p > latePower[k - 1] && p >= latePower[k + 1] && p > bestLateLowPow) {
+        bestLateLowPow = p;
+        bestLateLowK = k;
+      }
+    }
+    if (bestLateLowK >= 0 && bestLateLowPow >= lateMaxPow * 0.016) {
+      let sumAround = 0;
+      let cntAround = 0;
+      for (
+        let k = Math.max(minPeakK, bestLateLowK - 6);
+        k <= Math.min(maxLowPeakK, bestLateLowK + 6);
+        k++
+      ) {
+        if (Math.abs(k - bestLateLowK) <= 1) continue;
+        sumAround += latePower[k];
+        cntAround++;
+      }
+      const meanAround = cntAround > 0 ? sumAround / cntAround : 0;
+      if (bestLateLowPow >= meanAround * 4) {
+        const pL = latePower[Math.max(0, bestLateLowK - 1)];
+        const pC = latePower[bestLateLowK];
+        const pR = latePower[Math.min(hssHalf, bestLateLowK + 1)];
+        const denomP = pL - 2 * pC + pR;
+        const shift = Math.abs(denomP) > 1e-12 ? (0.5 * (pL - pR)) / denomP : 0;
+        lateSustainedFundHz =
+          (bestLateLowK + Math.max(-0.5, Math.min(0.5, shift))) * hssBinHz;
+      }
+    }
+  }
+
+  // YIN の上位 3 局所極小 (cmndf < 0.35) を収集
+  const yinValleys: { tau: number; cmndf: number; hz: number }[] = [
+    { tau: primaryYinTau, cmndf: cmndf[primaryYinTau], hz: parabolicYinHz(primaryYinTau) },
+  ];
+  const localValleys: { tau: number; cmndf: number }[] = [];
+  for (let tau = minLag + 1; tau < maxLag; tau++) {
+    if (cmndf[tau] < 0.35 && cmndf[tau] <= cmndf[tau - 1] && cmndf[tau] < cmndf[tau + 1]) {
+      localValleys.push({ tau, cmndf: cmndf[tau] });
+    }
+  }
+  localValleys.sort((a, b) => a.cmndf - b.cmndf);
+  for (const v of localValleys.slice(0, 3)) {
+    yinValleys.push({ tau: v.tau, cmndf: v.cmndf, hz: parabolicYinHz(v.tau) });
+  }
+
+  // マルチ候補周波数を構築 (YIN 候補とそのオクターブ・1/3倍、および FFT 上位ピークの約数 1..5)
+  const rawCandidates: number[] = [];
+  const pushCandidateFreq = (f: number) => {
+    if (f < minFreq || f > maxAbsFreq) return;
+    for (const existing of rawCandidates) {
+      if (Math.abs(existing - f) / existing < 0.015) return;
+    }
+    rawCandidates.push(f);
+  };
+
+  for (const yv of yinValleys) {
+    pushCandidateFreq(yv.hz);
+    pushCandidateFreq(yv.hz * 0.5);
+    pushCandidateFreq(yv.hz / 3);
+    pushCandidateFreq(yv.hz * 2);
+  }
+  for (const pk of lowPeaks.slice(0, 6)) {
+    for (let m = 1; m <= 5; m++) {
+      pushCandidateFreq(pk.hz / m);
+    }
+  }
+  if (lateSustainedFundHz !== null) {
+    pushCandidateFreq(lateSustainedFundHz);
+  } else if (strongestHighPeak && lowBandPow < highBandPow * 0.15) {
+    pushCandidateFreq(strongestHighPeak.hz);
+  }
+
+  const measureHarmStrengthDbNorm = (freq: number, f0Candidate: number): number => {
+    if (freq < 25 || freq >= sampleRate * 0.45) return 0;
+    const tolHz = Math.min(f0Candidate * 0.22, Math.max(hssBinHz * 1.15, freq * 0.028));
+    const k0 = Math.max(1, Math.round((freq - tolHz) / hssBinHz));
+    const k1 = Math.min(hssHalf - 1, Math.round((freq + tolHz) / hssBinHz));
+    let pMax = 0;
+    let bestK = -1;
+    for (let k = k0; k <= k1; k++) {
+      if (hssPower[k] > pMax) {
+        pMax = hssPower[k];
+        bestK = k;
+      }
+    }
+    if (bestK < 0 || pMax <= 1e-12) return 0;
+    // 探索範囲の端ビンで外側のより高いピークに向かって上昇しているだけ（隣接倍音のスロープ漏れ）なら無効
+    if (bestK === k0 && k0 > 1 && hssPower[k0 - 1] > pMax * 1.05) return 0;
+    if (bestK === k1 && k1 < hssHalf - 1 && hssPower[k1 + 1] > pMax * 1.05) return 0;
+    // 局所エネルギーを周辺 3 bin (±1 bin) の合算で見積もる（ゼロパディング FFT の漏洩分を拾う）
+    const pSum =
+      hssPower[bestK] +
+      (bestK > 0 ? hssPower[bestK - 1] : 0) +
+      (bestK < hssHalf ? hssPower[bestK + 1] : 0);
+    const dbRel = 10 * Math.log10(pSum / globalMaxPow);
+    return Math.max(0, Math.min(1, (dbRel + 38) / 38));
+  };
+
+  const combWeights = [1.35, 1.15, 1.05, 0.85, 0.72, 0.62, 0.54, 0.48, 0.44, 0.4];
+
+  let bestFreq = rawCandidates[0] ?? parabolicYinHz(primaryYinTau);
+  let bestScore = -Infinity;
+  let bestHasSub = false;
+
+  for (const f of rawCandidates) {
+    const s = new Float32Array(11);
+    let harmScore = 0;
+    for (let h = 1; h <= 10; h++) {
+      const sh = measureHarmStrengthDbNorm(f * h, f);
+      s[h] = sh;
+      harmScore += sh * combWeights[h - 1];
+    }
+
+    let strongHarmCount = 0;
+    for (let h = 1; h <= 10; h++) {
+      if (s[h] >= 0.35) strongHarmCount++;
+    }
+
+    let penalty = 0;
+    // 基音不在ペナルティ: 第1・第2倍音ともに空、または基音が空で高域 2〜3 本だけ一致する幽霊候補を強く抑制
+    if (s[1] < 0.08 && s[2] < 0.15) {
+      penalty += 2.6;
+    } else if (s[1] < 0.12 && strongHarmCount <= 3) {
+      penalty += 3.0;
+    } else if (s[1] < 0.12) {
+      penalty += 0.9;
+    }
+
+    // オクターブ上誤ロック防止: f/2 に真の奇数倍音 (0.5f, 1.5f, 2.5f) が揃っていれば f は 2*f0 の誤ロック
+    if (f >= 90) {
+      const sHalf1 = measureHarmStrengthDbNorm(f * 0.5, f * 0.5);
+      const sHalf3 = measureHarmStrengthDbNorm(f * 1.5, f * 0.5);
+      const sHalf5 = measureHarmStrengthDbNorm(f * 2.5, f * 0.5);
+      if (sHalf3 > 0.25 && (sHalf1 > 0.2 || sHalf5 > 0.25)) {
+        penalty += 1.45 + sHalf1 * 0.75 + sHalf3 * 0.45;
+      }
+    }
+
+    // オクターブ下・2/3倍音下誤ロック防止: 奇数倍音 (1,3,5) が弱い or 1.5*f 側に明確な基音+倍音列がある場合
+    const oddSum = s[1] + s[3] + s[5];
+    const evenSum = s[2] + s[4] + s[6];
+    const isSubHarmonicFalse = s[1] < 0.48 && oddSum < evenSum * 0.38 && s[2] > s[1] + 0.22;
+    if (isSubHarmonicFalse) {
+      penalty += 1.85;
+    }
+    if (s[1] < 0.25 && s[2] < 0.25 && s[3] > 0.45) {
+      const fOneHalf = f * 1.5;
+      const s15_1 = measureHarmStrengthDbNorm(fOneHalf, fOneHalf);
+      const s15_3 = measureHarmStrengthDbNorm(fOneHalf * 3, fOneHalf);
+      if (s15_1 > 0.3 && s15_3 > 0.25) {
+        penalty += 1.9;
+      }
+    }
+
+    // YIN 整合ボーナス (cmndf が低いほど高スコア)
+    let yinBonus = 0;
+    const candLag = Math.round(sampleRate / f);
+    if (candLag >= minLag && candLag <= maxLag) {
+      let localMinCmndf = cmndf[candLag];
+      for (let t = Math.max(minLag, candLag - 1); t <= Math.min(maxLag, candLag + 1); t++) {
+        if (cmndf[t] < localMinCmndf) localMinCmndf = cmndf[t];
+      }
+      yinBonus = Math.max(0, 1 - localMinCmndf) * 0.65;
+    }
+
+    const lateFundBonus =
+      lateSustainedFundHz !== null && Math.abs(f - lateSustainedFundHz) / lateSustainedFundHz < 0.03
+        ? 1.35
+        : 0;
+    const totalScore = harmScore + yinBonus + lateFundBonus - penalty;
+    if (totalScore > bestScore) {
+      bestScore = totalScore;
+      bestFreq = f;
+      bestHasSub = false;
+      // 真の f が選ばれた上で 0.5*f に 16' サブハーモニック成分が有意に残っている場合
+      if (f >= 110) {
+        const sSub = measureHarmStrengthDbNorm(f * 0.5, f * 0.5);
+        const sSub3 = measureHarmStrengthDbNorm(f * 1.5, f * 0.5);
+        if (sSub >= 0.35 && sSub3 < 0.25) {
+          bestHasSub = true;
+        }
+      }
+    }
+  }
+
+  // 精密周波数リファイン: h=1..4 倍音近傍 (±4%) の 2048 点 FFT 実ピークのパワー加重平均 + YIN ブレンド
+  let refinedWeightedFreq = 0;
+  let refinedWeightSum = 0;
+  for (let h = 1; h <= 4; h++) {
+    const targetH = bestFreq * h;
+    if (targetH >= sampleRate * 0.45) break;
+    const kMin = Math.max(2, Math.floor((targetH * 0.96) / hssBinHz));
+    const kMax = Math.min(hssHalf - 1, Math.ceil((targetH * 1.04) / hssBinHz));
+    let localPeakK = -1;
+    let localPeakPow = 0;
+    for (let k = kMin; k <= kMax; k++) {
+      const p = hssPower[k];
+      if (p >= hssPower[k - 1] && p >= hssPower[k + 1] && p > localPeakPow) {
+        localPeakPow = p;
+        localPeakK = k;
+      }
+    }
+    if (localPeakK > 0 && localPeakPow > globalMaxPow * 0.005) {
+      const estF0 = parabolicLongPeakHz(localPeakK) / h;
+      if (Math.abs(estF0 - bestFreq) <= bestFreq * 0.045) {
+        const w = localPeakPow / h;
+        refinedWeightedFreq += estF0 * w;
+        refinedWeightSum += w;
+      }
+    }
+  }
+
+  let f0Hz = refinedWeightSum > 0 ? refinedWeightedFreq / refinedWeightSum : bestFreq;
+  const bestLag = Math.round(sampleRate / f0Hz);
+  if (bestLag >= minLag + 1 && bestLag < maxLag) {
+    let minNearTau = bestLag;
+    for (let t = Math.max(minLag, bestLag - 2); t <= Math.min(maxLag, bestLag + 2); t++) {
+      if (cmndf[t] < cmndf[minNearTau]) minNearTau = t;
+    }
+    if (cmndf[minNearTau] < 0.15) {
+      const yinRefined = parabolicYinHz(minNearTau);
+      if (Math.abs(yinRefined - f0Hz) <= f0Hz * 0.025) {
+        f0Hz = f0Hz * 0.65 + yinRefined * 0.35;
+      }
+    }
+  }
+
+  f0Hz = Math.max(minFreq, Math.min(maxAbsFreq, f0Hz));
 
   const rawMidi = Math.round(69 + 12 * Math.log2(f0Hz / 440));
   const midiNote = Math.max(24, Math.min(108, rawMidi));
+
   let totalPow = 0;
   let harmPow = 0;
-  const maxBin = Math.min(FFT_HALF, Math.ceil(Math.min(8000, sampleRate * 0.45) / binHz));
+  const maxBin = Math.min(hssHalf, Math.ceil(Math.min(8000, sampleRate * 0.45) / hssBinHz));
   for (let k = 1; k <= maxBin; k++) {
-    const freq = k * binHz;
+    const freq = k * hssBinHz;
     if (freq < f0Hz * 0.4) continue;
-    const p = fftPowerBuf[k];
+    const p = hssPower[k];
     totalPow += p;
     const ratio = freq / f0Hz;
     const nearest = Math.max(0.5, Math.round(ratio * 2) / 2);
     const isIntegerOrHalf = nearest === 0.5 || Math.abs(nearest - Math.round(nearest)) < 1e-3;
-    if (isIntegerOrHalf && Math.abs(freq - nearest * f0Hz) <= Math.max(binHz * 1.6, f0Hz * 0.035)) {
+    if (isIntegerOrHalf && Math.abs(freq - nearest * f0Hz) <= Math.max(hssBinHz * 1.6, f0Hz * 0.035)) {
       harmPow += p;
     }
   }
   const spectralHarmonicRatio = totalPow > 1e-10 ? harmPow / totalPow : 0;
-  const cmndfConf = Math.max(initialConfidence, Math.max(0, Math.min(1, 1 - cmndf[bestTau])));
+  const matchedLag = Math.round(sampleRate / f0Hz);
+  const cmndfAtF0 =
+    matchedLag >= minLag && matchedLag <= maxLag ? cmndf[matchedLag] : cmndf[primaryYinTau];
+  const cmndfConf = Math.max(0, Math.min(1, 1 - cmndfAtF0));
   const confidence = Math.max(cmndfConf, spectralHarmonicRatio * 0.95);
 
-  return { f0Hz, midiNote, confidence, hasSubHarmonic };
+  return { f0Hz, midiNote, confidence, hasSubHarmonic: bestHasSub };
 }
 
 /**
@@ -792,11 +912,11 @@ function analyzeEnvelopeTrajectory(
       break;
     }
   }
-  // スラップベース等の低音打弦楽器では、先頭10msで55%以上に急峻に立ち上がった後、
-  // 低域基音の周期(15ms)が遅れて膨らむため、初期急峻立ち上がり(onset55Ms <= 10ms)なら高速アタックとして扱う
+  // スラップベースや撥弦・ピアノ等では、先頭15msで55%以上に急峻に立ち上がった後、
+  // 低域基音の周期やボディ共鳴が遅れて膨らむため、初期急峻立ち上がり(onset55Ms <= 15ms)なら高速アタックとして扱う
   const onset55Ms = Math.max(1, (t55 - t10) * frameDurationMs);
   const fullRiseMs = Math.max(1, (t90 - t10) * frameDurationMs);
-  const attackMs = onset55Ms <= 10 && fullRiseMs <= 45 ? onset55Ms : fullRiseMs;
+  const attackMs = onset55Ms <= 15 && fullRiseMs <= 105 ? onset55Ms : fullRiseMs;
   const totalMs = n * frameDurationMs;
 
   if (n < 10) {

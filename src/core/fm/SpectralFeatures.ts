@@ -528,10 +528,10 @@ export function extractMultiResStftSignature(
     extractDbBandsFromPower(pow, tfMapping, timeFreqBands, f * MR_BAND_COUNT);
   }
 
-  // 5. 長窓ボディ倍音 (2048点) — ボディ前半 (110ms付近) と後半 (260ms付近) の 2 点で計測
+  // 5. 長窓ボディ倍音 (2048点) — ボディ前半と後半の 2 点が確実に分離するよう evalDurationMs 基準で配置
   const bodyCenterMs = Math.min(
-    evalDurationMs - 50,
-    Math.max(55, (bodyWindowMs[0] + bodyWindowMs[1]) * 0.42)
+    evalDurationMs * 0.44,
+    Math.max(65, bodyWindowMs[0] * 0.45)
   );
   const bodyStartSample = Math.max(
     0,
@@ -540,8 +540,8 @@ export function extractMultiResStftSignature(
   const longHarm = computeLongWindowHarmonics(subPcm, bodyStartSample, sampleRate, f0Hz);
 
   const tailCenterMs = Math.min(
-    evalDurationMs - 45,
-    Math.max(bodyCenterMs + 70, Math.min(300, bodyWindowMs[1] * 0.8))
+    evalDurationMs - 55,
+    Math.max(bodyCenterMs + 95, evalDurationMs * 0.74)
   );
   const tailStartSample = Math.max(
     0,

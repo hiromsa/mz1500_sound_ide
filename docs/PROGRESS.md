@@ -6,8 +6,8 @@
 ---
 
 ## 1. 現在のステータス概要
-- **バージョン**: `v0.0.1-beta.150+0a3480e`（コミット通番＋短縮ハッシュ ハイブリッド方式）
-- **テスト通過状況**: 全 51 テストファイル / 692 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
+- **バージョン**: `v0.0.1-beta.151+89cbd71`（コミット通番＋短縮ハッシュ ハイブリッド方式）
+- **テスト通過状況**: 全 51 テストファイル / 695 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
 - **型検査状況**: エラー 0 件（`npx tsc -b`）
 - **主要機能の稼働状況**:
   - Web ネイティブ MML コンパイラ（9ch / 17ch / ワークトラック W1〜W99 対応）
@@ -62,6 +62,16 @@
 ---
 
 ## 3. 直近の完了作業（最新）
+
+- **fix(fm): MuseScore_General NG 16音色・10カテゴリ未評価 17音色の精密改善と全体再推定反映 (`src/core/fm/WavToneAnalyzer.ts`, `SpectralFeatures.ts`, `FmPerceptualLoss.ts`, `FmToneEstimator.ts`, `gmWorkbenchCatalog.json`)** (2026-11-20):
+  - **背景**: `MuseScore_General.sf2` カタログのユーザー NG 指摘 16 音色（ピアノ・エレピ・チェンバロ・音板打楽器・リード系・ギター）および未評価の主要 10 カテゴリ（ベース・ストリングス・ブラス・管・シンセ・エスニック・パーカッション）17 音色の同時精査・抜本改善。
+  - **対応内容**:
+    1. **ピッチ推定の抜本改善 (`WavToneAnalyzer.ts`)**: 8192/4096 点ゼロパディング FFT・隣接倍音スロープ漏れ排除・2/3 サブハーモニック誤ロックペナルティ・後半持続基音検出＆幽霊候補抑制を導入。`gm-009` (`1431.9 -> 522.8 Hz`), `gm-013` (`252.7 -> 263.0 Hz`), `gm-015` (`1308.3 -> 261.9 Hz`), `gm-037` (`133.4 -> 66.8 Hz`), `gm-052` (`521.2 -> 262.9 Hz`), `gm-058` (`130.3 -> 65.1 Hz`), `gm-109` (`781.9 -> 260.6 Hz`), `drum-072` (`76.5 -> 2825.2 Hz`) のオクターブ/倍音誤ロックを一掃。`SpectralFeaturesAndEg.test.ts` に回帰テスト 3 件を追加。
+    2. **時間方向倍音減衰分離と知覚損失改良 (`SpectralFeatures.ts`, `FmPerceptualLoss.ts`)**: 長減衰音で `bodyCenterMs` と `tailCenterMs` が同一窓へ張り付いていた不具合を修正。さらにアタック初期重み (`earlyBoost=1.45`, `attackShortfallPenalty=1.45`)・基音不足保護 (`asymScale=2.0`)・ターゲット高倍音適応ペナルティを導入。
+    3. **FM 音色推定エンジンの構造改修 (`FmToneEstimator.ts`)**: 非スウェル持続音での `mod.ar >= car.ar + 2` 保護 (`gm-020..023`), 非ノイズ音の `ALG4_NOISE_TONE` 暴走封じと段階的 `minTl`/`minD1r`・`allowDt2` 厳格化、`isRichHarmonicDecay` 判定によるチェンバロ (`gm-006`) のクリーン `ALG4` 解解放、`EP_TINE_ALG6`/`EP_TINE_ALG4` 金属ティネ・`ALG4_KEYBOARD` 拡張、高次キャリア個別 `D1R` 探索を追加。
+    4. **検証とカタログ反映**: NG 16 音色ベンチマーク平均ロス `0.1313 -> 0.1050`（`gm-006` `-49.3%`, `gm-001` `-42.0%`, `gm-015` `-42.4%`）、精査 17 音色平均ロス `0.1816 -> 0.1249`（全 17 音色改善）。既存 `OK` 19 音色および `NG` 16 音色のフラグ・コメントを完全保持したまま 8 並列再推定で [gmWorkbenchCatalog.json](file:///c:/tools/mz1500_sound_ide/src/core/fm/gmWorkbenchCatalog.json) を更新（平均類似度 `81.1%`）。
+  - **検証**: `npx tsc -b` エラー 0 / `npm run lint` 警告 0 / `npm test` 全 51 ファイル・695 件合格 (+1 skip) / `npm run build` 成功。
+
 
 - **feat(fm): 参照音源を `MuseScore_General.sf2` に切り替えて全 189 音色を再生成・推定反映 (`src/core/fm/gmWorkbenchCatalog.json`)** (2026-11-20):
   - **対応内容**:

@@ -7,7 +7,7 @@ import {
   computeChorusModulationDepth,
   computeLongWindowHarmonics,
 } from '../SpectralFeatures';
-import { analyzePcmForFm } from '../WavToneAnalyzer';
+import { analyzePcmForFm, estimatePitch } from '../WavToneAnalyzer';
 import {
   findAttackRateForMs,
   findDecayRateForDbAndMs,
@@ -129,5 +129,70 @@ describe('SpectralFeatures & FmPerceptualLoss', () => {
 
     expect(selfLoss.totalLoss).toBeLessThan(0.01);
     expect(diffLoss.totalLoss).toBeGreaterThan(0.15);
+  });
+
+  it('locks onto true fundamental on over-harmonic signals (tuba/dulcimer/bagpipe)', () => {
+    const sampleRate = 44100;
+    const len = Math.floor(sampleRate * 0.5);
+    // C2 (65.41Hz) where 2f/3f/4f/5f are significantly stronger than f0
+    const f0Low = 65.41;
+    const pcmLow = new Float32Array(len);
+    for (let i = 0; i < len; i++) {
+      const t = i / sampleRate;
+      pcmLow[i] =
+        0.18 * Math.sin(2 * Math.PI * f0Low * t) +
+        0.55 * Math.sin(2 * Math.PI * f0Low * 2 * t) +
+        0.48 * Math.sin(2 * Math.PI * f0Low * 3 * t) +
+        0.35 * Math.sin(2 * Math.PI * f0Low * 4 * t) +
+        0.28 * Math.sin(2 * Math.PI * f0Low * 5 * t);
+    }
+    const resLow = estimatePitch(pcmLow, sampleRate);
+    expect(resLow.midiNote).toBe(36); // C2
+    expect(Math.abs(resLow.f0Hz - f0Low)).toBeLessThan(2.5);
+
+    // C4 (261.63Hz) where 2f/3f/5f exceed f0
+    const f0Mid = 261.63;
+    const pcmMid = new Float32Array(len);
+    for (let i = 0; i < len; i++) {
+      const t = i / sampleRate;
+      pcmMid[i] =
+        0.22 * Math.sin(2 * Math.PI * f0Mid * t) +
+        0.60 * Math.sin(2 * Math.PI * f0Mid * 2 * t) +
+        0.50 * Math.sin(2 * Math.PI * f0Mid * 3 * t) +
+        0.40 * Math.sin(2 * Math.PI * f0Mid * 5 * t);
+    }
+    const resMid = estimatePitch(pcmMid, sampleRate);
+    expect(resMid.midiNote).toBe(60); // C4
+    expect(Math.abs(resMid.f0Hz - f0Mid)).toBeLessThan(4.0);
+  });
+
+  it('tracks high-frequency whistle pitch cleanly around 2900Hz', () => {
+    const sampleRate = 44100;
+    const len = Math.floor(sampleRate * 0.4);
+    const freq = 2907;
+    const pcm = new Float32Array(len);
+    for (let i = 0; i < len; i++) {
+      const t = i / sampleRate;
+      pcm[i] = 0.7 * Math.sin(2 * Math.PI * freq * t);
+    }
+    const res = estimatePitch(pcm, sampleRate);
+    expect(Math.abs(res.f0Hz - freq)).toBeLessThan(20);
+    expect(Math.abs(res.midiNote - 102)).toBeLessThanOrEqual(1);
+  });
+
+  it('picks sustained C5 fundamental on glockenspiel with dominant high inharmonic partials', () => {
+    const sampleRate = 44100;
+    const len = Math.floor(sampleRate * 0.8);
+    const pcm = new Float32Array(len);
+    for (let i = 0; i < len; i++) {
+      const t = i / sampleRate;
+      pcm[i] =
+        0.7 * Math.exp(-t / 0.12) * Math.sin(2 * Math.PI * 2778 * t) +
+        0.3 * Math.exp(-t / 0.18) * Math.sin(2 * Math.PI * 4161 * t) +
+        0.16 * Math.exp(-t / 0.65) * Math.sin(2 * Math.PI * 523.25 * t);
+    }
+    const res = estimatePitch(pcm, sampleRate);
+    expect(res.midiNote).toBe(72);
+    expect(Math.abs(res.f0Hz - 523.25)).toBeLessThan(6);
   });
 });
