@@ -117,25 +117,48 @@ entry:
         ;   - IDE 内蔵環境 (Z80DriverMachine) は常時 RAM + MMIO 有効のため同一バイナリが動く。
         ld      sp,0xBFFF
         call    init_isr_hook   ; 1039h/103Ah に isr アドレス (IM1 INT フック)
+        ld      hl,music_data
+        call    load_song
+        jp      nz,boot_fail
+        call    init_timer      ; 8253 ch1/ch2 + 8255 PC2 (60Hz タイマー割り込み) 設定
+        db      0xED,0x56       ; IM 1 (タイマー INT は RST 38h → RAM フック 1039h 経由)
+        ei
+; @@IDLE_LOOP_BEGIN@@
+idle_loop:
+        halt                    ; ISR (isr) が 60Hz で process_frame を実行する
+        jr      idle_loop
+; @@IDLE_LOOP_END@@
+
+boot_fail:
+        halt
+
+; ============================================================================
+; MZSD 楽曲ロード & 初期化 (hl = MZSD データ先頭アドレス、DI 状態で呼ぶこと)
+;   - CB_STATUS bit1 (STAT_LOOP) は呼び出し前の値を保持する
+;   - 成功時: Carry = 0 / ヘッダ不正時: Carry = 1
+; ============================================================================
+load_song:
+        push    hl
         call    init_work
         call    init_sound
+        pop     hl
 
         ; ---- MZSD ヘッダ解析
-        ld      ix,music_data
+        push    hl
+        pop     ix
         ld      a,(ix+0)
         cp      'M'
-        jp      nz,boot_fail
+        jp      nz,ls_fail
         ld      a,(ix+1)
         cp      'Z'
-        jp      nz,boot_fail
+        jp      nz,ls_fail
         ld      a,(ix+2)
         cp      'S'
-        jp      nz,boot_fail
+        jp      nz,ls_fail
         ld      a,(ix+3)
         cp      'D'
-        jp      nz,boot_fail
+        jp      nz,ls_fail
 
-        ld      hl,music_data
         ld      (CB_DATA),hl
         ld      a,(ix+5)                ; トラック数
         ld      (CB_TRACKS),a
@@ -150,21 +173,21 @@ entry:
         ; ---- エンベロープテーブルの絶対アドレスを CB へ保存
         ld      e,(ix+12)               ; 音量エンベロープテーブル offset lo
         ld      d,(ix+13)
-        ld      hl,music_data
+        ld      hl,(CB_DATA)
         add     hl,de
         ld      (CB_VENV),hl
         ld      a,(ix+14)
         ld      (CB_VCNT),a
         ld      e,(ix+15)               ; ピッチエンベロープテーブル offset lo
         ld      d,(ix+16)
-        ld      hl,music_data
+        ld      hl,(CB_DATA)
         add     hl,de
         ld      (CB_PENV),hl
         ld      a,(ix+17)
         ld      (CB_PCNT),a
         ld      e,(ix+18)               ; FM 音色テーブル offset lo
         ld      d,(ix+19)
-        ld      hl,music_data
+        ld      hl,(CB_DATA)
         add     hl,de
         ld      (CB_FM),hl
         ld      a,(ix+20)
@@ -173,7 +196,7 @@ entry:
         ; トラックオフセットテーブル絶対アドレス
         ld      e,(ix+10)
         ld      d,(ix+11)
-        ld      hl,music_data
+        ld      hl,(CB_DATA)
         add     hl,de
 
         ; ---- チャンネル初期化 (トラックテーブル走査)
@@ -218,15 +241,12 @@ init_tracks:
         set     6,a
         ld      (CB_STATUS),a
         call    sync_ptrs
-        call    init_timer      ; 8253 ch1/ch2 + 8255 PC2 (60Hz タイマー割り込み) 設定
-        db      0xED,0x56       ; IM 1 (タイマー INT は RST 38h → RAM フック 1039h 経由)
-        ei
-idle_loop:
-        halt                    ; ISR (isr) が 60Hz で process_frame を実行する
-        jr      idle_loop
-
-boot_fail:
-        halt
+        xor     a                       ; Z = 1 (成功)
+        ret
+ls_fail:
+        ld      a,1
+        or      a                       ; Z = 0 (失敗)
+        ret
 
 ; ============================================================================
 ; タイマー割り込みハンドラ (IM1 / RST 38h → RAM フック 1039h 経由、60Hz)
@@ -1038,6 +1058,22 @@ play_fm:
         jr      z,pfm_pos               ; 結果 >= 0 → 正
         ld      h,0xFF                  ; 符号拡張 (結果が負)
 pfm_pos:
+        ; 表示用に (note + transpose) を 0-127 へクランプして CH_NOTE へ保存
+        bit     7,h
+        jr      nz,pfm_nzero
+        ld      a,h
+        or      a
+        jr      nz,pfm_nmax
+        ld      a,l
+        cp      128
+        jr      c,pfm_nsave
+pfm_nmax:
+        ld      a,127
+        jr      pfm_nsave
+pfm_nzero:
+        xor     a
+pfm_nsave:
+        ld      (ix+CH_NOTE),a
         ld      bc,0xFFC4               ; -60 (C4 基準)
         add     hl,bc                   ; hl = note + transpose - 60
         add     hl,hl
@@ -2357,5 +2393,6 @@ icr_done:
         beeptbl note_beep_tbl, 0, 127
 
 ; ---- MZSD 音楽データはこの位置に配置される (統合環境が書き込む)
+; @@MUSIC_DATA_BEGIN@@
 music_data:
 

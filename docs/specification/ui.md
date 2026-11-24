@@ -118,10 +118,10 @@ FlexboxおよびCSS Gridを活用し、解像度変化に追従するペイン�
   - ヘッダーの `🔁 LOOP` / `▶ PLAY` / `■ STOP` ボタンは**廃止**。再生操作 (PLAY / STOP / FROM CARET / SELECTION) は **MML エディタ Row 1 のトランスポートバーへ一元化** (§3.2 参照)。
   - **ショートカットキー**: `Ctrl + Enter`（Mac: `Cmd + Enter`）による再生 / 停止トグルは**グローバル (window keydown) および Monaco Editor 内の両方で従来どおり有効**。
   - ループ (`L` コマンド) は内部ステート `isLoopEnabled` (**常時 ON**・UI 切替不可) を維持。将来 SETTINGS への移設を検討。
-  - `EXPORT PLAYER (.qdf)`: アクティブタブのMMLをコンパイルし、**実機演奏プレイヤー入りQuickDisk（QD）用イメージ（`.qdf`、81,936 バイト固定）を生成してダウンロード**する。
-    - ファイル名は `#TITLE`（ASCII 正規化・最大 16 文字）を優先し、未設定時はアクティブファイル名。
-    - QD ヘッダのロード / 実行アドレスは `0x1200`（MzSD ドライバ + MZSD 楽曲データを配置）。形式仕様は [`quickdisk_export.md`](./quickdisk_export.md) を参照。
-    - コンパイルエラー時はダウンロードせず `PROBLEMS` パネルへ自動誘導（タブを自動アクティブ化＆折りたたみ解除）。
+  - `EXPORT PLAYER (.qdf)`: **マルチソング対応 QuickDisk エクスポートモーダル (`QdfExportModal.tsx`)** を開き、開いているタブ・ローカルフォルダ・`SAMPLE MML`・ローカル `.mml` ファイル追加・新規 MML 直接入力から最大 32 曲を選択・並び替えし、**Studio / VFD メーター風実機プレイヤー入り QuickDisk イメージ（`.qdf`、81,936 バイト固定）** を生成してダウンロードする (2026-11-24 拡張)。
+    - ファイル名は 1 曲目の `#TITLE`（ASCII 正規化・最大 16 文字）を自動追従し、手動変更も可能。
+    - 実機 RAM 上限 (`0x1200..0xAFFF` = 40,448 B) に対する使用量をリアルタイム容量バーで表示し、各曲のコンパイル状態 (`OK` / エラー詳細) および MZ-1500 40×25 VFD 画面ミニプレビューをモーダル内に表示。
+    - 形式仕様およびプレイヤー画面仕様は [`quickdisk_export.md`](./quickdisk_export.md) を参照。
 
 ---
 

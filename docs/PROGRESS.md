@@ -6,14 +6,14 @@
 ---
 
 ## 1. 現在のステータス概要
-- **バージョン**: `v0.0.1-beta.152+ebcf3ed`（コミット通番＋短縮ハッシュ ハイブリッド方式）
-- **テスト通過状況**: 全 51 テストファイル / 695 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
+- **バージョン**: `v0.0.1-beta.153+b7377ba`（コミット通番＋短縮ハッシュ ハイブリッド方式）
+- **テスト通過状況**: 全 52 テストファイル / 700 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
 - **型検査状況**: エラー 0 件（`npx tsc -b`）
 - **主要機能の稼働状況**:
   - Web ネイティブ MML コンパイラ（9ch / 17ch / ワークトラック W1〜W99 対応）
   - 内製 TypeScript Z80 CPU エミュレーションコア & Z80 サウンドドライバ実行環境
   - DCSG (SN76489) / OPM (YM2151) / 8253 BEEP 音源エミュレーション & Web Audio 再生
-  - QuickDisk イメージ (`.qdf`) 実機演奏プレイヤー内包エクスポート（**MZ-1500 エミュレータ (C# 実装) での実機 IPL 経由ロード・演奏確認済み**）
+  - QuickDisk イメージ (`.qdf`) Studio / VFD メーター風 複数曲プレイヤー内包エクスポート（最大 32 曲プレイリスト / 17ch VFD メーター / 8255 キー操作対応）
   - MIDI ROUTING STUDIO (SMF プレビュー & MML 変換 & 和音自動ボイス分離)
   - MML TRANSFORM (半音・オクターブ移調 & 音量スケーリング & チャンネル置換 / 他方言トラック A-Z 対応)
   - ローカルフォルダオープン (`OPEN LOCAL FOLDER...`) & IndexedDB / localStorage 自動永続化・次回アクセス時完全復元
@@ -62,6 +62,17 @@
 ---
 
 ## 3. 直近の完了作業（最新）
+
+- **feat(export): Studio / VFD メーター風 複数曲プレイヤー入り QuickDisk (`.qdf`) エクスポート機能を実装 (`driver/mzsd_driver.asm`, `driver/qdf_vfd_player.asm` 新規, `src/core/export/QdfPlayerBuilder.ts` 新規, `src/view/QdfExportModal.tsx` 新規, `src/app/App.tsx`, `src/view/MmlEditor.tsx`, `src/view/FileExplorer.tsx`, `src/core/z80/Z80Processor.ts`, `src/core/player/Z80DriverMachine.ts`, 各テスト・仕様書)** (2026-11-24):
+  - **背景・ユーザー要望**: `.qdf` エクスポートで既存ファイルの選択や新規 MML の追加ができ、見た目も良い（スタジオ / VFD メーター風の）実機プレイヤーを内蔵できるようにする。
+  - **対応内容**:
+    1. **ドライバの複数曲ロード対応 (`driver/mzsd_driver.asm`)**: `load_song` サブルーチンを切り出して曲切替可能にし、FM チャンネル (`play_fm`) でも現在ノート (`CH_NOTE`) を保存するよう拡張。
+    2. **MZ-1500 VFD プレイヤー UI (`driver/qdf_vfd_player.asm`)**: 40×25 Text VRAM (`0xD000`) + Attribute VRAM (`0xD800`) による 17ch 左右 2 列 VFD レベルメーター（緑→黄→赤、平滑減衰 + 差分描画）、曲情報 (`TITLE` / `BY` / `BPM` / `MM:SS` / `LOOP`)、8 行スクロールプレイリスト、8255 PPI キー操作 (`↑↓` / `1-9` / `SPACE` / `L`) を実装。
+    3. **マルチソング QDF ビルダ (`src/core/export/QdfPlayerBuilder.ts`)**: `FONT.ROM` 実測準拠のディスプレイコード変換 (`encodeMz1500DisplayText`)、最大 32 曲テーブル + MZSD データ連結、`0x1200..0xAFFF` (40,448 B) 上限チェック、`buildVfdPlayerQdf()` を実装。
+    4. **エクスポートモーダル (`src/view/QdfExportModal.tsx`)**: 開いているタブ / ローカルフォルダ (`WORKSPACE`)、`SAMPLE MML`、ローカル `.mml` 追加、モーダル内新規 MML 直接入力から複数曲を収録・並替でき、RAM 使用量ゲージと VFD 画面ミニプレビューを表示。
+    5. **Z80 コア `IY` バグ修正 (`src/core/z80/Z80Processor.ts`)**: `0xFD` (`IY`) プレフィックス時に `(IY+d)` / `IYH` / `IYL` が `HL` 側を参照していた `isXyMode` 2値判定バグを `xyMode: 'none' | 'ix' | 'iy'` へ修正し、回帰テストを追加。
+    6. **ドキュメント更新**: `docs/specification/quickdisk_export.md` と `docs/specification/ui.md` を更新。
+  - **検証**: `npx tsc -b` エラー 0 / `npm run lint` 警告 0 / `npm test` 全 52 ファイル・700 件合格 (+5: `QdfPlayerBuilder.test.ts` +4, `Z80Processor.test.ts` +1, 1 skip) / `npm run build` 成功。
 
 - **chore(fm): レビュー状態リセット済み `MuseScore_General.sf2` 全 189 音色の再推定反映 (`src/core/fm/gmWorkbenchCatalog.json`)** (2026-11-21):
   - **対応内容**:

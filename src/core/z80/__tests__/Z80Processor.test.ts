@@ -574,6 +574,30 @@ describe('DD / FD (IX / IY) 命令', () => {
     expect(cpu.registers.a).toBe(0x04);
   });
 
+  it('LD A,(IY+d) / LD (IY+d),A / LD B,IYH は IY 系として正しく動作する', () => {
+    const { cpu, memory } = createProcessor();
+    memory.set(0, [
+      0xfd, 0x26, 0x42, // LD IYH,42h
+      0xfd, 0x44,       // LD B,IYH
+      0xfd, 0x7e, 0x02, // LD A,(IY+2)
+      0xfd, 0x77, 0x03, // LD (IY+3),A
+    ]);
+    cpu.registers.hl = 0x2000;
+    cpu.registers.iy = 0x1000;
+    memory.data[0x1002] = 0x77;
+    memory.data[0x2002] = 0x99;
+    cpu.executeNextInstruction();
+    expect(cpu.registers.iyh).toBe(0x42);
+    cpu.executeNextInstruction();
+    expect(cpu.registers.b).toBe(0x42);
+    cpu.registers.iy = 0x1000;
+    expect(cpu.executeNextInstruction()).toBe(19);
+    expect(cpu.registers.a).toBe(0x77);
+    expect(cpu.executeNextInstruction()).toBe(19);
+    expect(memory.data[0x1003]).toBe(0x77);
+    expect(memory.data[0x2003]).toBe(0);
+  });
+
   it('LD B,IXH / LD IXL,n は未文書レジスタを操作する', () => {
     const { cpu, memory } = createProcessor();
     memory.set(0, [0xdd, 0x26, 0x5a, 0xdd, 0x44]); // LD IXH,5Ah / LD B,IXH

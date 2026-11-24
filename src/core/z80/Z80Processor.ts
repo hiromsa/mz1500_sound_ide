@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Z80 CPU コア。Z80dotNet と同一挙動を狙った内製実装で、
  * - 全命令セット (公式 + 主要な未文書命令: IXH/IXL 系、SLL、DDCB の RES/SET レジスタロード)
  * - 命令ごとの実 T-state 積算 (TStatesElapsedSinceReset)
@@ -120,8 +120,8 @@ export class Z80Processor {
 
   private tStatesSinceReset = 0;
 
-  /** DD/FD プレフィックス実行中か (8bit レジスタ抽象の H/L 差し替え用)。 */
-  private isXyMode = false;
+  /** DD/FD プレフィックス実行中か (8bit レジスタ抽象の H/L/(HL) 差し替え用)。 */
+  private xyMode: 'none' | 'ix' | 'iy' = 'none';
 
   /** DD/FD 命令の (XY+d) 参照用ディスプレースメント (事前フェッチ済み)。 */
   private xyDisplacement = 0;
@@ -146,7 +146,7 @@ export class Z80Processor {
     this.halted = false;
     this.haltExecuted = false;
     this.tStatesSinceReset = 0;
-    this.isXyMode = false;
+    this.xyMode = 'none';
     this.xyDisplacement = 0;
   }
 
@@ -321,11 +321,11 @@ export class Z80Processor {
 
   /** DD/FD モードで参照するインデックスレジスタ値。 */
   private xyRegister(): number {
-    return this.isXyMode ? this.registers.ix : this.registers.iy;
+    return this.xyMode === 'ix' ? this.registers.ix : this.registers.iy;
   }
 
   private setXyRegister(value: number): void {
-    if (this.isXyMode) {
+    if (this.xyMode === 'ix') {
       this.registers.ix = value & 0xffff;
     } else {
       this.registers.iy = value & 0xffff;
@@ -348,12 +348,20 @@ export class Z80Processor {
       case RegE:
         return this.registers.e;
       case RegH:
-        return this.isXyMode ? this.registers.ixh : this.registers.h;
+        return this.xyMode === 'ix'
+          ? this.registers.ixh
+          : this.xyMode === 'iy'
+            ? this.registers.iyh
+            : this.registers.h;
       case RegL:
-        return this.isXyMode ? this.registers.ixl : this.registers.l;
+        return this.xyMode === 'ix'
+          ? this.registers.ixl
+          : this.xyMode === 'iy'
+            ? this.registers.iyl
+            : this.registers.l;
       case RegHlMem:
         return this.readMemory8(
-          this.isXyMode ? (this.xyRegister() + this.xyDisplacement) & 0xffff : this.registers.hl,
+          this.xyMode !== 'none' ? (this.xyRegister() + this.xyDisplacement) & 0xffff : this.registers.hl,
         );
       default:
         return this.registers.a;
@@ -376,16 +384,20 @@ export class Z80Processor {
         this.registers.e = value & 0xff;
         break;
       case RegH:
-        if (this.isXyMode) {
+        if (this.xyMode === 'ix') {
           this.registers.ixh = value;
+        } else if (this.xyMode === 'iy') {
+          this.registers.iyh = value;
         } else {
           this.registers.h = value & 0xff;
         }
 
         break;
       case RegL:
-        if (this.isXyMode) {
+        if (this.xyMode === 'ix') {
           this.registers.ixl = value;
+        } else if (this.xyMode === 'iy') {
+          this.registers.iyl = value;
         } else {
           this.registers.l = value & 0xff;
         }
@@ -393,7 +405,7 @@ export class Z80Processor {
         break;
       case RegHlMem:
         this.writeMemory8(
-          this.isXyMode ? (this.xyRegister() + this.xyDisplacement) & 0xffff : this.registers.hl,
+          this.xyMode !== 'none' ? (this.xyRegister() + this.xyDisplacement) & 0xffff : this.registers.hl,
           value,
         );
         break;
@@ -427,7 +439,7 @@ export class Z80Processor {
    */
   private executeMainInstruction(opcode: number): number {
     this.incR();
-    this.isXyMode = false;
+    this.xyMode = 'none';
 
     if (opcode < 0x40) {
       return this.executeMainLow(opcode);
@@ -829,7 +841,7 @@ export class Z80Processor {
   private executeCbInstruction(): number {
     this.incR();
     this.incR();
-    this.isXyMode = false;
+    this.xyMode = 'none';
 
     const opcode = this.fetchOpcode();
     const y = (opcode >> 3) & 7;
@@ -954,7 +966,7 @@ export class Z80Processor {
   private executeEdInstruction(): number {
     this.incR();
     this.incR();
-    this.isXyMode = false;
+    this.xyMode = 'none';
 
     const opcode = this.fetchOpcode();
     const y = (opcode >> 3) & 7;
@@ -1559,7 +1571,7 @@ export class Z80Processor {
   /** DD / FD プレフィックスを処理する (isIx = DD か FD か)。 */
   private executeXyInstruction(isIx: boolean): number {
     this.incR();
-    this.isXyMode = isIx;
+    this.xyMode = isIx ? 'ix' : 'iy';
 
     const opcode = this.peekOpcode();
     if (opcode === 0xcb) {
@@ -1568,7 +1580,7 @@ export class Z80Processor {
       this.xyDisplacement = asSignedByte(this.fetchOpcode());
       const cbOpcode = this.fetchOpcode();
       const cycles = this.executeXyCbInstruction(cbOpcode);
-      this.isXyMode = false;
+      this.xyMode = 'none';
       return cycles;
     }
 
@@ -1576,12 +1588,12 @@ export class Z80Processor {
       this.incR();
       this.fetchOpcode();
       const cycles = this.executeXyCore(opcode);
-      this.isXyMode = false;
+      this.xyMode = 'none';
       return cycles;
     }
 
     // 未定義オペコード: 2 バイト目をフェッチせず NOP (4T) として扱う
-    this.isXyMode = false;
+    this.xyMode = 'none';
     return 4;
   }
 
@@ -1760,7 +1772,7 @@ export class Z80Processor {
     const y = (opcode >> 3) & 7;
     const z = opcode & 7;
     const address = this.xyAddress();
-    this.isXyMode = false; // 未文書のレジスタロードはメインレジスタ (H/L 含む) に行く
+    this.xyMode = 'none'; // 未文書のレジスタロードはメインレジスタ (H/L 含む) に行く
 
     if (opcode < 0x40) {
       const result = this.rotateValue(y, this.readMemory8(address));

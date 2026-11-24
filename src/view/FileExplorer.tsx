@@ -303,15 +303,31 @@ interface FileExplorerProps {
   onSelectFile?: (file: { id: string; name: string; content?: string; fileHandle?: FileSystemFileHandle }) => void;
   onRenameFile?: (id: string, newName: string, newFileHandle?: FileSystemFileHandle) => void;
   onDeleteFile?: (id: string) => void;
+  onLocalMmlFilesChange?: (files: { id: string; name: string; content: string }[]) => void;
   activeFileId?: string;
   width?: number;
   onOpenMidiRouter?: () => void;
+}
+
+/** ツリーから読み込み済みコンテンツを持つ .mml ファイル一覧を再帰収集する */
+function collectLocalMmlFiles(items: FileItem[]): { id: string; name: string; content: string }[] {
+  const result: { id: string; name: string; content: string }[] = [];
+  for (const item of items) {
+    if (!item.isFolder && item.name.toLowerCase().endsWith('.mml') && typeof item.content === 'string') {
+      result.push({ id: item.id, name: item.name, content: item.content });
+    }
+    if (item.children) {
+      result.push(...collectLocalMmlFiles(item.children));
+    }
+  }
+  return result;
 }
 
 export function FileExplorer({ 
   onSelectFile, 
   onRenameFile,
   onDeleteFile,
+  onLocalMmlFilesChange,
   activeFileId, 
   width, 
   onOpenMidiRouter 
@@ -366,6 +382,15 @@ export function FileExplorer({
       isMounted = false;
     };
   }, []);
+
+  // ローカルフォルダ内の .mml ファイル一覧が変化したら親へ通知 (QDF エクスポート等で使用)
+  const onLocalMmlFilesChangeRef = useRef(onLocalMmlFilesChange);
+  useEffect(() => {
+    onLocalMmlFilesChangeRef.current = onLocalMmlFilesChange;
+  });
+  useEffect(() => {
+    onLocalMmlFilesChangeRef.current?.(collectLocalMmlFiles(localProject));
+  }, [localProject]);
 
   // 実ディスクから最新のツリーを再スキャンして同期する
   const rescanLocalFolder = useCallback(async () => {

@@ -206,6 +206,10 @@ interface MmlEditorProps {
   onEditorMount?: (editorInstance: editor.IStandaloneCodeEditor) => void;
   /** アクティブファイルの MML ソースが変化したときに通知する (BUILD / EXPORT 用) */
   onActiveSourceChange?: (source: string, fileName: string) => void;
+  /** 開いているタブのファイル一覧変化時に通知する (マルチソング QDF エクスポート用) */
+  onOpenFilesChange?: (files: { id: string; name: string; content: string; isActive: boolean }[]) => void;
+  /** ローカルフォルダ内 .mml ファイル一覧変化時に通知する (マルチソング QDF エクスポート用) */
+  onLocalMmlFilesChange?: (files: { id: string; name: string; content: string }[]) => void;
   /** MMLエディタ領域 (上部エディタ/エクスプローラー) にフォーカスが当たった時の通知コールバック */
   onFocusEditor?: () => void;
   /** キャレット位置解析結果 (コンテキスト) が更新された時の通知コールバック */
@@ -258,6 +262,8 @@ export function MmlEditor({
   onOpenMidiRouter,
   onEditorMount,
   onActiveSourceChange,
+  onOpenFilesChange,
+  onLocalMmlFilesChange,
   onFocusEditor,
   onCaretContextChange,
   isPlaying = false,
@@ -1012,6 +1018,22 @@ export function MmlEditor({
     onActiveSourceChangeRef.current?.(activeFile.content, activeFile.name);
   }, [activeFile.content, activeFile.name]);
 
+  // 開いているタブ一覧を App へ通知 (マルチソング QDF エクスポート用)
+  const onOpenFilesChangeRef = useRef(onOpenFilesChange);
+  useEffect(() => {
+    onOpenFilesChangeRef.current = onOpenFilesChange;
+  });
+  useEffect(() => {
+    onOpenFilesChangeRef.current?.(
+      files.map((f) => ({
+        id: f.id,
+        name: f.name,
+        content: f.content,
+        isActive: f.id === activeFileId,
+      })),
+    );
+  }, [files, activeFileId]);
+
   // ---- 演奏中 MML ハイライト・トラッキング (100ms ポーリング) ----
 
   // ポーリング内で参照する最新の props / アクティブソース (stale closure 回避)
@@ -1447,6 +1469,7 @@ export function MmlEditor({
             onSelectFile={handleSelectFile}
             onRenameFile={handleRenameFile}
             onDeleteFile={handleDeleteFile}
+            onLocalMmlFilesChange={onLocalMmlFilesChange}
             activeFileId={activeFileId}
             width={explorerWidth}
             onOpenMidiRouter={onOpenMidiRouter}

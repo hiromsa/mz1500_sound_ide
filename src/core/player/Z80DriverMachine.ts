@@ -125,7 +125,15 @@ export class Z80DriverMachine {
   /** YM2151 アドレスラッチ (0708h)。バス実装から参照するため公開。 */
   fmAddress = 0;
 
+  /** 8255 キーボードマトリクス (strobe 0..9、active-low 既定 0xFF = 未押下)。 */
+  readonly keyMatrix = new Uint8Array(10).fill(0xff);
+
+  /** 8255 Port A (E000h) へ最後に書き込まれたキーストローブ番号 (0..15)。 */
+  keyStrobe = 0;
+
   private finished = false;
+
+  private stopOnStatusZero = true;
 
   /** ドライバのブートが完了し STAT_PLAY (bit0) が立った。 */
   private booted = false;
@@ -165,7 +173,7 @@ export class Z80DriverMachine {
   }
 
   /** ドライバをロードして演奏を開始する。 */
-  load(image: Z80DriverImage, musicData: Uint8Array, loop: boolean): void {
+  load(image: Z80DriverImage, musicData: Uint8Array, loop: boolean, stopOnStatusZero = true): void {
     this.ram.fill(0);
     this.ram.set(image.binary, Z80DriverImage.LoadAddress);
     const copyLength = Math.min(musicData.length, 0x10000 - image.musicDataAddress);
@@ -183,6 +191,7 @@ export class Z80DriverMachine {
     this.processor.reset();
     this.processor.registers.pc = Z80DriverImage.LoadAddress;
     this.finished = false;
+    this.stopOnStatusZero = stopOnStatusZero;
     this.booted = false;
     this.frameStart = 0;
   }
@@ -208,7 +217,7 @@ export class Z80DriverMachine {
       this.booted = true;
     }
 
-    if (this.booted && (this.status & 0x01) === 0) {
+    if (this.stopOnStatusZero && this.booted && (this.status & 0x01) === 0) {
       this.finished = true;
     }
   }
@@ -222,6 +231,18 @@ export class Z80DriverMachine {
   /** テスト / デバッグ用: RAM 読み出し。 */
   peekMemory(address: number): number {
     return this.ram[address & 0xffff];
+  }
+
+  /** テスト用: 8255 キーマトリクスの指定 strobe/bit を押下または解放する。 */
+  setKeyPressed(strobe: number, bit: number, pressed: boolean): void {
+    const idx = strobe & 0x0f;
+    if (idx >= this.keyMatrix.length) return;
+    const mask = 1 << (bit & 7);
+    if (pressed) {
+      this.keyMatrix[idx] &= ~mask;
+    } else {
+      this.keyMatrix[idx] |= mask;
+    }
   }
 
   /** テスト / デバッグ用: 指定命令数だけ実行し、(実行前 PC, オペコード, HL) の履歴を返す。 */
@@ -309,6 +330,11 @@ class DriverMemoryBus implements Z80MemoryBus {
 
   read(address: number): number {
     address &= 0xffff;
+    if (address === 0xe001) {
+      const idx = this.machine.keyStrobe & 0x0f;
+      return idx < this.machine.keyMatrix.length ? this.machine.keyMatrix[idx] : 0xff;
+    }
+
     if (address === 0xe008) {
       // bit7: H-BLANK (0 = ブランキング中)、bit0: テンポ信号、bit1-6: ジョイスティック (未接続)
       return (this.machine.isBlanking ? 0x00 : 0x80) | 0x7e;
@@ -320,6 +346,9 @@ class DriverMemoryBus implements Z80MemoryBus {
   write(address: number, value: number): void {
     address &= 0xffff;
     switch (address) {
+      case 0xe000:
+        this.machine.keyStrobe = value & 0x0f;
+        break;
       case 0xe004:
         this.machine.writeBeepCount(value);
         break;

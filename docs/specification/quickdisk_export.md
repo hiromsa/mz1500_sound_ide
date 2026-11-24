@@ -103,14 +103,29 @@ buildQuickDiskImage(fileName: string, executableData: Uint8Array): Uint8Array
   画面表示用の ASCII → ディスプレイコード変換は `asciiToDisplayCode()` として本モジュールに用意
   (将来の画面表示機能向け。QDF ヘッダのファイル名は実機 QDF の慣行どおり ASCII で記録する)。
 
-### §4.1 UI 側の連携 (`App.handleExport`)
+### §4.1 UI 側の連携 (`App.tsx` / `QdfExportModal.tsx`)
 
-1. アクティブタブの MML を `MmlCompiler` でコンパイル (エラー時はダウンロードせず PROBLEMS へ)。
-2. `Z80DriverImage.buildExecutableImage(defaultDriver, musicData)` でドライバ込み起動イメージを生成。
-3. `buildQuickDiskImage(baseName, executableImage)` で .qdf を生成し Blob ダウンロード。
-   - `baseName` は `#TITLE` (ASCII 正規化・16 文字) を優先し、未設定時はファイル名から `.mml` を除いたもの。
-4. 成功後はコンソールへ `[EXPORT] SUCCESS: Exported "<baseName>.qdf" (81,936 bytes).` を出力し、
-   演奏位置ハイライト用の `playbackMap` も更新する。
+1. ヘッダの `EXPORT PLAYER (.qdf)` 押下で `QdfExportModal` を開く（初期状態でアクティブタブの MML を 1 曲目に収録）。
+2. モーダル上で以下から複数曲（最大 32 曲）を追加・並び替え可能:
+   - 開いているタブ / ローカルワークスペース内の `.mml` ファイル (`WORKSPACE`)
+   - プリセットの `samples/` 一覧 (`SAMPLES`)
+   - PC 上の `.mml` ファイル選択追加 (`.MML 追加`)
+   - モーダル内ミニエディタからの直接新規作成 (`新規 MML`)
+3. `QdfPlayerBuilder.buildVfdPlayerQdf(diskTitle, songs)` が `driver/mzsd_driver.asm` と `driver/qdf_vfd_player.asm` を連結アセンブルし、曲テーブル (48B × N) と全曲 MZSD データを `0x1200..0xAFFF`（上限 40,448 バイト）へ配置したうえで `buildQuickDiskImage` により 81,936 バイトの `.qdf` を生成する。
+4. ダウンロード完了後はコンソールへ `[EXPORT] SUCCESS: Exported "<diskTitle>.qdf" (...)` を出力する。
+
+### §4.2 実機 Studio / VFD メーター風プレイヤー UI (`driver/qdf_vfd_player.asm`)
+
+- **画面構成 (40×25 Text VRAM `0xD000` + Attribute VRAM `0xD800`)**:
+  - **Row 0〜3**: プレイヤーヘッダ + ステータス `(PLAYING)` / `(PAUSED )` / `(STOPPED)`、`TITLE:` / `BY:` / `BPM:` / 経過時間 `MM:SS` / `LOOP:ON|OFF`。
+  - **Row 5〜13**: 左右 2 列の 17ch VFD レベルメーター（左: `P1-P3`, `N1`, `P4-P6`, `N2`, `BP` / 右: `F1-F8` + `TRK:XX/YY OPM+DCSG`）。発音ノート名と 11 文字・22 段階（緑→黄→赤）の平滑減衰バーを描画。
+  - **Row 15〜22**: スクロール対応 8 行プレイリスト（選択行は青背景ハイライト + `▶` 表示）。
+  - **Row 24**: キー操作ガイド。
+- **キーボード操作 (8255 PPI `0xE000` / `0xE001`)**:
+  - `↑` / `↓`: 前/次の曲へ切替（即時ロード・再生）
+  - `1`〜`9`: 該当番号の曲へ直接ジャンプ
+  - `SPACE`: 一時停止 / 再開（停止中は先頭から再生再開）
+  - `L`: 全体ループ (`STAT_LOOP`) ON/OFF 切替
 
 ---
 
@@ -140,3 +155,4 @@ IDE 内蔵環境 (`Z80DriverMachine`) はバンクなし常時 RAM で動作す�
 | 2026/09/05 | 初版作成。Phase 5 で `QdfImageBuilder` (C# QdcImageBuilder 移植) と `EXPORT (.qdf)` を実装。 |
 | 2026/09/11 | ブロック配置 (SYNC 数 / GAP 長) を実機 QDF ダンプ準拠に修正。ドライバ v1.3 (60Hz タイマー割り込み駆動 / RAM フック 1039h / ワーク 0xB000 系) へ改修し、MZ-1500 エミュレータ (C# 実装) での実機 IPL 経由ロード・演奏を確認。ファイル名のパディングを 0x0D → 0x20 空白へ変更 (0x0D 埋めは IPL ロード表示で文字化けする)。ASCII → ディスプレイコード変換関数 `asciiToDisplayCode()` を追加 (将来の画面表示機能向け)。 |
 | 2026/09/11 | **FM (OPM) 曲の実測検証を追加** (`tools/qdf-probe/fm-probe.test.ts`)。fm_voice_macro.mml の .qdf について、IDE 内蔵 Z80 エンジンと C# 実装エミュレータ headless CLI (`Mz1500.Cli --qd --wav`) の両環境で演奏を確認 (C# 側 12 秒 WAV peak 0.247 / OPM レジスタは IDE 側と 1 バイト単位で一致)。FM 音量 0.247 は `@v100` → TL27 (約 -20dB) の仕様どおり。将来改善候補: C# エミュレータ既定 OPM クロック 4MHz vs Web IDE 3.58MHz の音程差、実機向け `write_fm` の busy 待ち (~8μs) 未挿入。 |
+| 2026/11/24 | **Studio / VFD メーター風 複数曲プレイヤー (.qdf) へ拡張** (`driver/qdf_vfd_player.asm`, `src/core/export/QdfPlayerBuilder.ts`, `src/view/QdfExportModal.tsx`)。既存ファイル選択 / サンプル選択 / ローカル `.mml` 追加 / 新規 MML 直接作成による最大 32 曲プレイリスト収録、および MZ-1500 40×25 VRAM+Attribute による 17ch リアルタイム VFD レベルメーター・プレイリスト・キーボード操作 (`↑↓` / `1-9` / `SPACE` / `L`) を実装。`Z80Processor` の `FD` (`IY`) プレフィックス処理バグ (`isXyMode` 2値判定) も併せて修正。 |

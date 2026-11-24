@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { MidiRouterModal } from '../view/MidiRouterModal';
 import { AboutModal } from '../view/AboutModal';
+import { QdfExportModal, type WorkspaceMmlFile } from '../view/QdfExportModal';
 import { APP_DISPLAY_VERSION, APP_COMMIT_HASH, APP_COPYRIGHT } from '../config/version';
 import { MmlEditor, type BottomTab } from '../view/MmlEditor';
 import { TrackMonitor } from '../view/TrackMonitor';
@@ -30,8 +31,6 @@ import { DiagnosticSeverity } from '../core/mml/TrackId';
 import { AudioEngineMode } from '../core/player/AudioEngine';
 import { Player } from '../core/player/Player';
 import { virtualSynth } from '../utils/virtualSynth';
-import { Z80DriverImage } from '../core/player/Z80DriverImage';
-import { buildQuickDiskImage } from '../core/export/QdfImageBuilder';
 import type { FmToneData } from '../core/fm/FmTone';
 import type { PlaybackMapInfo } from '../utils/mmlPlaybackTracker';
 import { resolvePlaybackRange, type PlaybackRangeRequest, type ResolvedPlaybackRange } from '../utils/mmlSelectionResolver';
@@ -66,16 +65,6 @@ function toCompileErrorItems(
     message: diagnostic.message,
     sourceFile,
   }));
-}
-
-/** QD のファイル名に使える ASCII 文字列へ正規化する (非 ASCII はアンダースコア)。 */
-function sanitizeFileName(name: string): string {
-  const normalized = [...name]
-    .map((ch) => (/[A-Za-z0-9 _-]/.test(ch) ? ch : '_'))
-    .join('')
-    .trim();
-
-  return normalized.slice(0, 16);
 }
 
 /** 演奏エンジンの表示名。 */
@@ -147,6 +136,11 @@ function App() {
 
   // About & Credits モーダル開閉ステート
   const [isAboutOpen, setIsAboutOpen] = useState<boolean>(false);
+
+  // QDF エクスポートモーダル開閉 & ワークスペースファイル一覧
+  const [isQdfExportOpen, setIsQdfExportOpen] = useState<boolean>(false);
+  const [workspaceOpenFiles, setWorkspaceOpenFiles] = useState<WorkspaceMmlFile[]>([]);
+  const [workspaceLocalFiles, setWorkspaceLocalFiles] = useState<WorkspaceMmlFile[]>([]);
 
   // システムコンソールログ
   const [logs, setLogs] = useState<string[]>([
@@ -641,50 +635,36 @@ function App() {
     virtualSynth.setMasterVolume(masterLevel);
   }, [masterLevel]);
 
-  // EXPORT ハンドラ (.qdf エクスポート: コンパイル ➜ QuickDisk イメージ生成 ➜ ダウンロード)
+  // EXPORT ハンドラ (マルチソング対応 .qdf エクスポートモーダルを開く)
   const handleExport = useCallback(() => {
-    const { source, fileName } = mmlSourceRef.current;
-    appendLog(`[BUILD] Compiling ${fileName} for export...`);
+    setIsQdfExportOpen(true);
+  }, []);
 
-    const result = new MmlCompiler().compile(source);
-    setCompileErrors(toCompileErrorItems(result.diagnostics, fileName));
-    if (!result.success || result.musicData === null) {
-      const errorCount = result.diagnostics.filter(d => d.severity === DiagnosticSeverity.Error).length;
-      appendLog(`[BUILD] FAILED: export aborted (${errorCount} error(s)). See the PROBLEMS panel.`);
-      formatDiagnosticsAsLogLines(result.diagnostics).forEach(appendLog);
-      setActiveBottomTab('problems');
-      setIsBottomCollapsed(false);
-      return;
-    }
-
-    try {
-      const baseName =
-        sanitizeFileName(songMetadata.title) ||
-        sanitizeFileName(fileName.replace(/\.mml$/i, '')) ||
-        'song';
-
-      // 実機で演奏できるよう、ドライバ (0x1200〜) の music_data 位置へ MZSD データを
-      // 埋め込んだ起動イメージを QuickDisk に格納する (Z80DriverMachine.load と同一の配置)
-      const executableImage = Z80DriverImage.buildExecutableImage(
-        Z80DriverImage.defaultDriver,
-        result.musicData,
-      );
-      const image = buildQuickDiskImage(baseName, executableImage);
-
-      const blob = new Blob([image.slice()], { type: 'application/octet-stream' });
+  // QDF エクスポート完了時の Blob ダウンロード & コンソール記録
+  const handleQdfExportSuccess = useCallback(
+    (result: {
+      diskTitle: string;
+      image: Uint8Array;
+      songCount: number;
+      usedBytes: number;
+      maxBytes: number;
+    }) => {
+      const blob = new Blob([result.image.slice()], { type: 'application/octet-stream' });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
       anchor.href = url;
-      anchor.download = `${baseName}.qdf`;
+      anchor.download = `${result.diskTitle}.qdf`;
       anchor.click();
       URL.revokeObjectURL(url);
 
-      appendLog(`[EXPORT] SUCCESS: Exported "${baseName}.qdf" (${image.length.toLocaleString()} bytes).`);
-      setPlaybackInfo({ map: result.map, source });
-    } catch (err) {
-      appendLog(`[EXPORT] ERROR: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }, [appendLog, songMetadata.title]);
+      appendLog(
+        `[EXPORT] SUCCESS: Exported "${result.diskTitle}.qdf" ` +
+          `(${result.songCount} song(s), ${result.usedBytes.toLocaleString()} / ${result.maxBytes.toLocaleString()} B RAM, ` +
+          `${result.image.length.toLocaleString()} bytes image).`,
+      );
+    },
+    [appendLog],
+  );
 
   // ドラッグ開始ハンドラ
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -833,6 +813,8 @@ function App() {
             onRequestNewPitchSweep={handleRequestNewPitchSweep}
             onEditorMount={(editorInstance) => { monacoEditorRef.current = editorInstance; }}
             onActiveSourceChange={handleActiveSourceChange}
+            onOpenFilesChange={setWorkspaceOpenFiles}
+            onLocalMmlFilesChange={setWorkspaceLocalFiles}
             onCaretContextChange={handleCaretContextChange}
             isPlaying={isPlaying}
             getTrackOffset={(trackIndex) => playerRef.current?.getTrackOffset(trackIndex) ?? -1}
@@ -1196,6 +1178,18 @@ function App() {
         <AboutModal
           isOpen={isAboutOpen}
           onClose={() => setIsAboutOpen(false)}
+        />
+      )}
+
+      {/* QuickDisk Export Modal */}
+      {isQdfExportOpen && (
+        <QdfExportModal
+          isOpen={isQdfExportOpen}
+          onClose={() => setIsQdfExportOpen(false)}
+          openFiles={workspaceOpenFiles}
+          localFiles={workspaceLocalFiles}
+          onExportSuccess={handleQdfExportSuccess}
+          onExportError={(msg) => appendLog(`[EXPORT] ERROR: ${msg}`)}
         />
       )}
     </div>
