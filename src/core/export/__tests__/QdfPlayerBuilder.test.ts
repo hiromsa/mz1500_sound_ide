@@ -124,8 +124,8 @@ describe('QdfPlayerBuilder', () => {
     const { executableImage } = buildVfdPlayerExecutable(songs);
     const machine = bootVfdMachine(executableImage);
 
-    // 数フレーム回して演奏音と VFD メーターが立ち上がることを確認 (Fur Elise の P1 は 45F 目以降から発音)
-    for (let f = 0; f < 60; f++) {
+    // 起動時は停止状態 (STOPPED) で 1 曲目が選択され、無音・00:00 であること
+    for (let f = 0; f < 10; f++) {
       machine.runFrame();
     }
 
@@ -140,30 +140,49 @@ describe('QdfPlayerBuilder', () => {
     expect(machine.ram[0xd102]).toBe(0x00);
 
     expect(row0).toContain('MZ-1500 SOUND IDE PLAYER');
-    expect(row0).toContain('(PLAYING)');
-    expect(row2).toContain('TITLE:');
+    expect(row0).toContain('(STOPPED)');
+    expect(row2).toContain('TITLE: FUR ELISE');
     expect(row2).toContain('BPM:');
+    expect(row3).toContain('00:00');
     expect(row3).toContain('LOOP:ON');
     expect(row13).toContain('TRK:01/04');
-    expect(row15).toContain('> 01.');
-    expect(row24).toContain('UP/DN:SONG');
-
-    // エリーゼのためは P1-P3 を鳴らすので、Row 5 (P1) のメーターに '#' (0x43) が点灯しているはず
-    const row5 = decodeVramRow(machine.ram, 5);
-    expect(row5).toMatch(/^P1 [A-G][#-]\d [#:.]+/);
-    expect(row5).toContain('#');
+    expect(row15).toContain('> 01. FUR ELISE');
+    expect(row24).toContain('SPC/CR:PLAY');
+    expect(decodeVramRow(machine.ram, 5)).toContain('P1 --- ...........');
     // 選択中プレイリスト行 (Row 15) にハイライト属性 (0x71) が設定されていること
     expect(machine.ram[0xd800 + 15 * 40 + 3]).toBe(0x71);
 
-    // [DOWN] キー (strobe 7, bit 4) 押下で 2 曲目へ切り替わること
+    // 停止中に [DOWN] キー (strobe 7, bit 4) 押下で 2 曲目が選択され、停止状態のまま維持されること
     machine.setKeyPressed(7, 4, true);
     machine.runFrame();
     machine.setKeyPressed(7, 4, false);
+    machine.runFrame();
+    expect(decodeVramRow(machine.ram, 0)).toContain('(STOPPED)');
+    expect(decodeVramRow(machine.ram, 13)).toContain('TRK:02/04');
+    expect(decodeVramRow(machine.ram, 16)).toContain('> 02. CANON IN D');
+
+    // [CR] キー (strobe 0, bit 0) で選択中の 2 曲目を再生開始すること
+    machine.setKeyPressed(0, 0, true);
+    machine.runFrame();
+    machine.setKeyPressed(0, 0, false);
     for (let f = 0; f < 10; f++) {
       machine.runFrame();
     }
+    expect(decodeVramRow(machine.ram, 0)).toContain('(PLAYING)');
     expect(decodeVramRow(machine.ram, 13)).toContain('TRK:02/04');
-    expect(decodeVramRow(machine.ram, 16)).toContain('> 02.');
+
+    // [1] キー (strobe 5, bit 7) で 1 曲目 (FUR ELISE) へジャンプして即再生し、P1 メーターが点灯すること
+    machine.setKeyPressed(5, 7, true);
+    machine.runFrame();
+    machine.setKeyPressed(5, 7, false);
+    for (let f = 0; f < 60; f++) {
+      machine.runFrame();
+    }
+    expect(decodeVramRow(machine.ram, 13)).toContain('TRK:01/04');
+    expect(decodeVramRow(machine.ram, 15)).toContain('> 01. FUR ELISE');
+    const row5 = decodeVramRow(machine.ram, 5);
+    expect(row5).toMatch(/^P1 [A-G][#-]\d [#:.]+/);
+    expect(row5).toContain('#');
 
     // [3] キー (strobe 5, bit 5) で 3 曲目へ直接ジャンプすること
     machine.setKeyPressed(5, 5, true);

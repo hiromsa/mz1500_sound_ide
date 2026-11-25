@@ -6,8 +6,8 @@
 ---
 
 ## 1. 現在のステータス概要
-- **バージョン**: `v0.0.1-beta.153+b7377ba`（コミット通番＋短縮ハッシュ ハイブリッド方式）
-- **テスト通過状況**: 全 52 テストファイル / 700 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
+- **バージョン**: `v0.0.1-beta.154+a665181`（コミット通番＋短縮ハッシュ ハイブリッド方式）
+- **テスト通過状況**: 全 52 テストファイル / 701 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
 - **型検査状況**: エラー 0 件（`npx tsc -b`）
 - **主要機能の稼働状況**:
   - Web ネイティブ MML コンパイラ（9ch / 17ch / ワークトラック W1〜W99 対応）
@@ -62,6 +62,13 @@
 ---
 
 ## 3. 直近の完了作業（最新）
+
+- **fix(export): QDF ヘッダファイル名の大文字正規化（IPL 文字化け修正）＆ VFD プレイヤー初期停止起動対応 (`src/core/export/QdfImageBuilder.ts`, `driver/qdf_vfd_player.asm`, `src/view/QdfExportModal.tsx`, 各テスト・仕様書)** (2026-11-25):
+  - **背景**: 実機/エミュレータ (`MZ-1500 Emulator`) で `Theme of MZ.qdf` をロードした際、`"IPL is loading ..."` の小文字が文字化けしていたこと、および起動直後から自動再生するのではなく最初は停止状態 (`STOPPED`) で待機してほしいという要望への対応。
+  - **対応内容**:
+    1. `QdfImageBuilder.appendFileName` / `asciiToDisplayCode` および `QdfExportModal.sanitizeDiskTitle` で小文字 `a-z` を大文字 `A-Z` へ正規化し、IPL ロード表示の文字化けを解消。
+    2. `driver/qdf_vfd_player.asm` を起動直後に `STAT_PLAY = 0`・全音源消音で `(STOPPED)` 待機するよう変更し、`CR` キー (`0xF0` bit 0) による再生開始、および停止中の `↑`/`↓` による選択カーソル移動（停止維持）に対応。
+  - **検証**: `npx tsc -b` エラー 0 / `npm run lint` 警告 0 / `npm test` 全 52 ファイル・701 件合格 (+1, 1 skip) / `npm run build` 成功。
 
 - **feat(export): Studio / VFD メーター風 複数曲プレイヤー入り QuickDisk (`.qdf`) エクスポート機能を実装 (`driver/mzsd_driver.asm`, `driver/qdf_vfd_player.asm` 新規, `src/core/export/QdfPlayerBuilder.ts` 新規, `src/view/QdfExportModal.tsx` 新規, `src/app/App.tsx`, `src/view/MmlEditor.tsx`, `src/view/FileExplorer.tsx`, `src/core/z80/Z80Processor.ts`, `src/core/player/Z80DriverMachine.ts`, 各テスト・仕様書)** (2026-11-24):
   - **背景・ユーザー要望**: `.qdf` エクスポートで既存ファイルの選択や新規 MML の追加ができ、見た目も良い（スタジオ / VFD メーター風の）実機プレイヤーを内蔵できるようにする。

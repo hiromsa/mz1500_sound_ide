@@ -99,6 +99,13 @@ describe('buildQuickDiskImage', () => {
     expect(fileName).toBe('???'.padEnd(16, ' '));
   });
 
+  it('normalizes lowercase letters to uppercase in the QD header file name for IPL display', () => {
+    const image2 = buildQuickDiskImage('Theme of MZ', payload);
+    const header = image2.subarray(HeaderBlockOffset, HeaderBlockOffset + 0x44);
+    const fileName = [...header.subarray(5, 5 + 16)].map((b) => String.fromCharCode(b)).join('');
+    expect(fileName).toBe('THEME OF MZ'.padEnd(16, ' '));
+  });
+
   it('rejects a payload larger than the data block size', () => {
     const oversized = new Uint8Array(QdfDataBlockSize + 1);
     expect(() => buildQuickDiskImage('TOO LARGE', oversized)).toThrow(/上限/);

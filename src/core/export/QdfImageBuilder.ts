@@ -133,7 +133,7 @@ export function asciiToDisplayCode(code: number): number {
   }
 
   if (code >= 0x61 && code <= 0x7a) {
-    return 0x50 + (code - 0x61); // 'a'-'z'
+    return 0x01 + (code - 0x61); // 'a'-'z' → セット 0 大文字 'A'-'Z'
   }
 
   // 記号のディスプレイコード対応は実測データが限られるため、
@@ -141,11 +141,15 @@ export function asciiToDisplayCode(code: number): number {
   return 0x00;
 }
 
-/** QD のファイル名 (ASCII 16 文字 + 0x20 埋め + 0x0D 終端 = 17 バイト) に正規化して追加する。 */
+/** QD のファイル名 (ASCII 大文字 16 文字 + 0x20 埋め + 0x0D 終端 = 17 バイト) に正規化して追加する。
+ *  MZ-1500 実機 IPL の "IPL is loading ..." 表示は小文字に非対応のため大文字へ正規化する。 */
 function appendFileName(target: QdfBlockBuilder, fileName: string): void {
   const normalized = [...fileName]
     .map((ch) => {
       const code = ch.charCodeAt(0);
+      if (code >= 0x61 && code <= 0x7a) {
+        return ch.toUpperCase();
+      }
       return code >= 0x20 && code <= 0x7e ? ch : '?';
     })
     .join('')

@@ -78,6 +78,7 @@ P1 L t120 l8 o4 v12 c d e f g a b > c
 function sanitizeDiskTitle(name: string): string {
   const ascii = name
     .trim()
+    .toUpperCase()
     .replace(/[^\x20-\x7E]/g, '_')
     .replace(/[\\/:*?"<>|]/g, '_')
     .trim()
@@ -621,7 +622,7 @@ export function QdfExportModal({
                 収録プレイリスト ({compiledPlaylist.length} / {QdfPlayerMaxSongs} 曲)
               </span>
               <span className="text-[10px] text-zinc-500">
-                起動時は 01 番から自動再生
+                起動時は停止状態・SPC/CRで再生開始
               </span>
             </div>
 
@@ -712,13 +713,13 @@ export function QdfExportModal({
                   MZ-1500 実機 VFD 画面イメージ (40×25)
                 </span>
                 <span className="text-[10px] text-zinc-500">
-                  操作: [↑↓] 曲選択 [1-9] 即切替 [SPC] 停止 [L] ループ
+                  操作: [↑↓] 曲選択 [SPC/CR] 再生/停止 [1-9] 即再生 [L] ループ
                 </span>
               </div>
               <div className="bg-black border border-cyan-500/30 rounded p-2 text-[10px] leading-tight font-mono overflow-hidden">
                 <div className="flex justify-between text-cyan-300">
                   <span>MZ-1500 SOUND IDE PLAYER</span>
-                  <span className="text-emerald-400">(PLAYING)</span>
+                  <span className="text-red-400">(STOPPED)</span>
                 </div>
                 <div className="text-zinc-100 truncate mt-0.5">
                   <span className="text-cyan-400">TITLE: </span>

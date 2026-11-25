@@ -24,8 +24,8 @@ VFD_SEC         equ     0xB804          ; 経過秒 (0..59)
 VFD_MIN         equ     0xB805          ; 経過分 (0..99)
 VFD_LAST_STAT   equ     0xB806          ; 直前の表示ステータス (0:STOP 1:PLAY 2:PAUSE)
 VFD_DECAY_DIV   equ     0xB807          ; メーター減衰分周カウンタ
-VFD_PREV_KEYS   equ     0xB810          ; 5B: 直前のキー状態 (strobe F3..F7)
-VFD_NEW_KEYS    equ     0xB815          ; 5B: 今フレームの押下エッジ (1 = 押された瞬間)
+VFD_PREV_KEYS   equ     0xB810          ; 6B: 直前のキー状態 (strobe F3..F7, F0)
+VFD_NEW_KEYS    equ     0xB818          ; 6B: 今フレームの押下エッジ (1 = 押された瞬間)
 VFD_LEVELS      equ     0xB820          ; 17B: 各チャンネルの平滑化レベル (0..15)
 VFD_LAST_BAR    equ     0xB840          ; 17B: 前回描画したレベル (0xFF = 未描画)
 VFD_LAST_NOTE   equ     0xB851          ; 17B: 前回描画したノート番号 / 状態 (0xFF = 未描画)
@@ -62,10 +62,13 @@ DC_COLON        equ     0x4F            ; ':'
 ; ============================================================================
 vfd_player_main:
         di
-        ; QDF 単体起動時はデフォルトで L ループを有効にする
+        ; QDF 単体起動時はデフォルトで L ループを有効にし、最初は停止状態 (STOPPED) で待機する
         ld      a,(CB_STATUS)
         or      STAT_LOOP
+        res     0,a                     ; STAT_PLAY = 0 (停止状態で起動)
         ld      (CB_STATUS),a
+        call    all_keyoff
+        call    init_sound
 
         call    vfd_clear_work
         call    vfd_init_keys
@@ -909,48 +912,57 @@ vfd_bc_wr:
 ; キーボード入力 (8255 PPI 0xE000 / 0xE001) & 操作ハンドラ
 ; ============================================================================
 vfd_init_keys:
-        ld      b,5
-        ld      c,0xF3
+        ld      b,6
+        ld      de,vfd_strobe_tbl
         ld      hl,VFD_PREV_KEYS
 vfd_ik_loop:
-        ld      a,c
+        ld      a,(de)
         ld      (VFD_KEY_PORTA),a
         ld      a,(VFD_KEY_PORTB)
         ld      (hl),a
         inc     hl
-        inc     c
+        inc     de
         djnz    vfd_ik_loop
         ret
 
 vfd_scan_keys:
-        ld      b,5
-        ld      c,0xF3                  ; strobes F3, F4, F5, F6, F7
-        ld      hl,VFD_PREV_KEYS
-        ld      de,VFD_NEW_KEYS
+        ld      b,6
+        ld      c,0                     ; table index 0..5
 vfd_sk_loop:
-        ld      a,c
+        push    bc
+        ld      b,0
+        ld      hl,vfd_strobe_tbl
+        add     hl,bc
+        ld      a,(hl)
         ld      (VFD_KEY_PORTA),a
         ld      a,(VFD_KEY_PORTB)       ; active-low: 0 = 押下
-        push    bc
-        ld      b,a                     ; b = cur
+        ld      e,a                     ; e = cur
         cpl                             ; ~cur (1 = 押下)
-        ld      c,a
+        ld      d,a
+        ld      hl,VFD_PREV_KEYS
+        add     hl,bc
         ld      a,(hl)                  ; prev
-        xor     b                       ; prev ^ cur (変化ビット)
-        and     c                       ; 押された瞬間のみ 1
-        ex      de,hl
+        xor     e                       ; prev ^ cur (変化ビット)
+        and     d                       ; 押された瞬間のみ 1
+        ld      (hl),e                  ; prev = cur
+        ld      hl,VFD_NEW_KEYS
+        add     hl,bc
         ld      (hl),a                  ; VFD_NEW_KEYS[i] = edge
-        ex      de,hl
-        ld      (hl),b                  ; prev = cur
         pop     bc
-        inc     hl
-        inc     de
         inc     c
         djnz    vfd_sk_loop
         ret
 
+vfd_strobe_tbl:
+        db      0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF0
+
 vfd_handle_keys:
-        ; [SPACE] (strobe F6 -> NEW_KEYS+3 bit 4): Pause / Resume
+        ; [CR] (strobe F0 -> NEW_KEYS+5 bit 0): 選択曲の先頭から再生開始
+        ld      a,(VFD_NEW_KEYS+5)
+        bit     0,a
+        call    nz,vfd_play_selected
+
+        ; [SPACE] (strobe F6 -> NEW_KEYS+3 bit 4): 再生/一時停止/再開
         ld      a,(VFD_NEW_KEYS+3)
         bit     4,a
         call    nz,vfd_toggle_pause
@@ -1060,6 +1072,10 @@ vfd_toggle_loop:
         ld      (CB_STATUS),a
         jp      vfd_draw_loop_flag
 
+vfd_play_selected:
+        ld      a,(VFD_CUR_SONG)
+        jp      vfd_switch_song
+
 vfd_prev_song:
         ld      a,(vfd_song_count)
         cp      2
@@ -1071,7 +1087,7 @@ vfd_prev_song:
         ld      a,b
 vfd_ps_dec:
         dec     a
-        jp      vfd_switch_song
+        jr      vfd_move_or_play
 
 vfd_next_song:
         ld      a,(vfd_song_count)
@@ -1081,9 +1097,29 @@ vfd_next_song:
         ld      a,(VFD_CUR_SONG)
         inc     a
         cp      b
-        jr      c,vfd_switch_song
+        jr      c,vfd_move_or_play
         xor     a
+
+; ---- 停止中なら選択カーソルのみ移動、再生/一時停止中なら即切替再生
+vfd_move_or_play:
+        push    af
+        call    vfd_calc_status         ; 0:STOP, 1:PLAY, 2:PAUSE
+        or      a
+        jr      z,vfd_mop_stopped
+        pop     af
         jp      vfd_switch_song
+vfd_mop_stopped:
+        pop     af
+        ; 選択のみ変更して停止状態を維持
+        ld      (VFD_CUR_SONG),a
+        xor     a
+        ld      (VFD_SUBSEC),a
+        ld      (VFD_SEC),a
+        ld      (VFD_MIN),a
+        call    vfd_draw_song_info
+        call    vfd_draw_playlist
+        call    vfd_draw_clock
+        ret
 
 ; ---- 曲切替: a = 新しい曲インデックス (範囲外は無視)
 vfd_switch_song:
@@ -1351,7 +1387,7 @@ vfd_str_trk_lbl:
 vfd_str_hw_badge:
         db      "          OPM+DCSG", 0
 vfd_str_guide:
-        db      "UP/DN:SONG  1-9:SEL  SPC:PAUSE  L:LOOP  ", 0
+        db      "UP/DN:SONG  SPC/CR:PLAY  1-9:JMP  L:LOOP", 0
 vfd_str_dash3:
         db      "---", 0
 vfd_str_wht:

@@ -97,11 +97,11 @@ buildQuickDiskImage(fileName: string, executableData: Uint8Array): Uint8Array
   これは再生時の `Z80DriverMachine.load` と同一の配置であり、QD からロードして実行アドレス 0x1200
   へ飛べば実機で演奏が開始される。
 - `executableData.length > 0xBE00` の場合は `Error` を投げる (QD データブロック上限)。
-- `fileName` は ASCII 16 文字に正規化される (非 ASCII 文字は `?` に置換、以降は **0x20 空白パディング**)。
+- `fileName` は ASCII 大文字 16 文字に正規化される (小文字 `a-z` は実機 IPL の `"IPL is loading ..."` 表示文字化け防止のため大文字 `A-Z` へ変換、非 ASCII 文字は `?` に置換、以降は **0x20 空白パディング**)。
   C# 版の Shift-JIS (Encoding 932) エンコードはブラウザ標準 API が存在しないため ASCII 限定とした。
   0x0D パディングは IPL のロード表示 (IPL IS LOADING <ファイル名>) で文字化けするため使用しない。
   画面表示用の ASCII → ディスプレイコード変換は `asciiToDisplayCode()` として本モジュールに用意
-  (将来の画面表示機能向け。QDF ヘッダのファイル名は実機 QDF の慣行どおり ASCII で記録する)。
+  (将来の画面表示機能向け。QDF ヘッダのファイル名は実機 QDF の慣行どおり大文字 ASCII で記録する)。
 
 ### §4.1 UI 側の連携 (`App.tsx` / `QdfExportModal.tsx`)
 
@@ -122,9 +122,11 @@ buildQuickDiskImage(fileName: string, executableData: Uint8Array): Uint8Array
   - **Row 15〜22**: スクロール対応 8 行プレイリスト（選択行は青背景ハイライト + `▶` 表示）。
   - **Row 24**: キー操作ガイド。
 - **キーボード操作 (8255 PPI `0xE000` / `0xE001`)**:
-  - `↑` / `↓`: 前/次の曲へ切替（即時ロード・再生）
-  - `1`〜`9`: 該当番号の曲へ直接ジャンプ
-  - `SPACE`: 一時停止 / 再開（停止中は先頭から再生再開）
+  - 起動時は停止状態 `(STOPPED)` で待機し、選択中の曲を操作後に再生開始できる。
+  - `↑` / `↓`: 前/次の曲を選択（停止中は選択のみ変更して停止状態を維持、再生/一時停止中は即切替再生）
+  - `CR` (Enter): 選択中の曲を先頭から再生開始
+  - `SPACE`: 停止中は選択曲を再生開始、再生中は一時停止 `(PAUSED )`、一時停止中は再開
+  - `1`〜`9`: 該当番号の曲へ直接ジャンプして再生開始
   - `L`: 全体ループ (`STAT_LOOP`) ON/OFF 切替
 
 ---
