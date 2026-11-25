@@ -6,14 +6,15 @@
 ---
 
 ## 1. 現在のステータス概要
-- **バージョン**: `v0.0.1-beta.154+a665181`（コミット通番＋短縮ハッシュ ハイブリッド方式）
-- **テスト通過状況**: 全 52 テストファイル / 701 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
+- **バージョン**: `v0.0.1-beta.155+350d183`（コミット通番＋短縮ハッシュ ハイブリッド方式）
+- **テスト通過状況**: 全 53 テストファイル / 704 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
 - **型検査状況**: エラー 0 件（`npx tsc -b`）
 - **主要機能の稼働状況**:
   - Web ネイティブ MML コンパイラ（9ch / 17ch / ワークトラック W1〜W99 対応）
   - 内製 TypeScript Z80 CPU エミュレーションコア & Z80 サウンドドライバ実行環境
   - DCSG (SN76489) / OPM (YM2151) / 8253 BEEP 音源エミュレーション & Web Audio 再生
   - QuickDisk イメージ (`.qdf`) Studio / VFD メーター風 複数曲プレイヤー内包エクスポート（最大 32 曲プレイリスト / 17ch VFD メーター / 8255 キー操作対応）
+  - MP4 動画エクスポート（アクティブ曲対象 / 横スクロールピアノロール＋オシロ＋17ch VFD＋48kHz 音声 / WebCodecs + `mp4-muxer`）
   - MIDI ROUTING STUDIO (SMF プレビュー & MML 変換 & 和音自動ボイス分離)
   - MML TRANSFORM (半音・オクターブ移調 & 音量スケーリング & チャンネル置換 / 他方言トラック A-Z 対応)
   - ローカルフォルダオープン (`OPEN LOCAL FOLDER...`) & IndexedDB / localStorage 自動永続化・次回アクセス時完全復元
@@ -62,6 +63,15 @@
 ---
 
 ## 3. 直近の完了作業（最新）
+
+- **feat(export): アクティブ曲の横スクロールピアノロール付き MP4 動画エクスポートを実装 (`src/core/export/PianoRollTimelineBuilder.ts`, `PianoRollCanvasRenderer.ts`, `Mp4VideoExporter.ts`, `src/view/Mp4ExportModal.tsx`, `src/app/App.tsx`, `MzsdSequencer.ts`, `TrackSequencer.ts`, 各テスト・仕様書)** (2026-11-25):
+  - **背景・ユーザー要望**: アクティブ曲を横スクロール型のクールなピアノロール動画 (`.mp4`) として書き出したい。
+  - **対応内容**:
+    1. **タイムライン & 48kHz オフラインシミュレーション (`PianoRollTimelineBuilder.ts`)**: `MzsdSequencer` / `TrackSequencer` に読み取り専用プローブ (`completedLoops`, `attackSequence`, `isNoteOn`, `currentMidiNote`, `normalizedLevel`) を追加し、連続同音の分離・`L` ループ周回＋フェードアウト・17ch VU レベル・96 点オシロ波形・ステレオ PCM を決定論的に抽出。
+    2. **横スクロールピアノロール描画 (`PianoRollCanvasRenderer.ts`)**: 左側垂直キーボード＋右→左スクロールネオン音符バー（PSG1 / PSG2 / YM2151 / BEEP / NOISE 識別配色）・発光プレイヘッド＋決定論的ヒットスパーク・リアルタイムオシロ＆17ch VFD メーターを描画。
+    3. **WebCodecs + `mp4-muxer` 書き出し & UI (`Mp4VideoExporter.ts`, `Mp4ExportModal.tsx`, `App.tsx`)**: WASM なしの `mp4-muxer@5.2.2` + `VideoEncoder`/`AudioEncoder` で H.264 + AAC の `.mp4` を生成。ヘッダーに `EXPORT VIDEO (.mp4)` ボタンを追加し、720p/1080p・60fps/30fps・ループ回数・フェードアウト・ライブスクラブプレビュー・キャンセルに対応。
+    4. **ドキュメント・テスト追加**: `docs/specification/mp4_export.md` 新設、`ui.md` / `README.md` 更新、`PianoRollTimelineBuilder.test.ts` (+3) を追加。
+  - **検証**: `npx tsc -b` エラー 0 / `npm run lint` 警告 0 / `npm test` 全 53 ファイル・704 件合格 (+3, 1 skip) / `npm run build` 成功。
 
 - **fix(export): QDF ヘッダファイル名の大文字正規化（IPL 文字化け修正）＆ VFD プレイヤー初期停止起動対応 (`src/core/export/QdfImageBuilder.ts`, `driver/qdf_vfd_player.asm`, `src/view/QdfExportModal.tsx`, 各テスト・仕様書)** (2026-11-25):
   - **背景**: 実機/エミュレータ (`MZ-1500 Emulator`) で `Theme of MZ.qdf` をロードした際、`"IPL is loading ..."` の小文字が文字化けしていたこと、および起動直後から自動再生するのではなく最初は停止状態 (`STOPPED`) で待機してほしいという要望への対応。

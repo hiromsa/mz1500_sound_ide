@@ -19,11 +19,13 @@ export class MzsdSequencer {
 
   private finished = false;
 
-  /**
-   * 残り演奏フレーム数 (部分再生の範囲制限)。0 = 制限なし。
+  /** 残り演奏フレーム数 (部分再生の範囲制限)。0 = 制限なし。
    * 0 に到達した時点で全パートを消音し、演奏終了扱いにする。
    */
   private remainingFrames = 0;
+
+  /** L ループ (全体ループ) を周回完了した回数。 */
+  private loopCyclesCompleted = 0;
 
   constructor(
     song: MzsdSong,
@@ -81,6 +83,11 @@ export class MzsdSequencer {
     return this.songValue.initialQuarterFrames;
   }
 
+  /** L ループ (全体ループ) を周回完了した回数。 */
+  get completedLoops(): number {
+    return this.loopCyclesCompleted;
+  }
+
   /** 1 フレーム (1/60 秒) 分進める。 */
   tick(): void {
     if (this.finished) {
@@ -106,11 +113,16 @@ export class MzsdSequencer {
     }
 
     if (this.loopEnabled) {
+      let restarted = false;
       for (const track of this.tracksValue) {
         const loop = this.songValue.trackLoopOffset(track.trackIndex);
         if (loop > 0) {
           track.reset(loop);
+          restarted = true;
         }
+      }
+      if (restarted) {
+        this.loopCyclesCompleted++;
       }
     } else {
       this.finished = true;

@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { 
   Download, 
+  Film,
   Sliders, 
   AudioWaveform, 
   TrendingUp, 
@@ -14,6 +15,7 @@ import {
 import { MidiRouterModal } from '../view/MidiRouterModal';
 import { AboutModal } from '../view/AboutModal';
 import { QdfExportModal, type WorkspaceMmlFile } from '../view/QdfExportModal';
+import { Mp4ExportModal } from '../view/Mp4ExportModal';
 import { APP_DISPLAY_VERSION, APP_COMMIT_HASH, APP_COPYRIGHT } from '../config/version';
 import { MmlEditor, type BottomTab } from '../view/MmlEditor';
 import { TrackMonitor } from '../view/TrackMonitor';
@@ -141,6 +143,13 @@ function App() {
   const [isQdfExportOpen, setIsQdfExportOpen] = useState<boolean>(false);
   const [workspaceOpenFiles, setWorkspaceOpenFiles] = useState<WorkspaceMmlFile[]>([]);
   const [workspaceLocalFiles, setWorkspaceLocalFiles] = useState<WorkspaceMmlFile[]>([]);
+
+  // MP4 動画エクスポートモーダル開閉 & アクティブ曲スナップショット
+  const [isMp4ExportOpen, setIsMp4ExportOpen] = useState<boolean>(false);
+  const [mp4TargetSong, setMp4TargetSong] = useState<{ fileName: string; source: string }>({
+    fileName: 'active_song.mml',
+    source: '',
+  });
 
   // システムコンソールログ
   const [logs, setLogs] = useState<string[]>([
@@ -750,6 +759,23 @@ function App() {
             <span>EXPORT PLAYER (.qdf)</span>
           </button>
 
+          {/* Special Action: EXPORT VIDEO (.mp4) */}
+          <button 
+            onClick={() => {
+              const snapshot = mmlSourceRef.current;
+              setMp4TargetSong({
+                fileName: snapshot.fileName || 'active_song.mml',
+                source: snapshot.source,
+              });
+              setIsMp4ExportOpen(true);
+            }}
+            className="h-7 px-3 rounded text-xs font-semibold bg-[#383838] hover:bg-[#444444] active:bg-[#505050] text-zinc-300 hover:text-white border border-[#484848] transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs shrink-0"
+            title="アクティブ曲を横スクロールピアノロール付き MP4 動画としてエクスポート"
+          >
+            <Film className="w-3.5 h-3.5 text-cyan-400" />
+            <span>EXPORT VIDEO (.mp4)</span>
+          </button>
+
           {/* IMPORT MIDI */}
           <button 
             onClick={() => setIsMidiRouterOpen(true)}
@@ -1190,6 +1216,21 @@ function App() {
           localFiles={workspaceLocalFiles}
           onExportSuccess={handleQdfExportSuccess}
           onExportError={(msg) => appendLog(`[EXPORT] ERROR: ${msg}`)}
+        />
+      )}
+
+      {isMp4ExportOpen && (
+        <Mp4ExportModal
+          isOpen={isMp4ExportOpen}
+          onClose={() => setIsMp4ExportOpen(false)}
+          activeFileName={mp4TargetSong.fileName}
+          mmlSource={mp4TargetSong.source}
+          onExportSuccess={(res) =>
+            appendLog(
+              `[EXPORT] MP4 Exported: ${res.fileName} (${res.width}x${res.height} @ ${res.fps}fps, ${res.durationSeconds.toFixed(1)}s, ${(res.byteLength / (1024 * 1024)).toFixed(2)} MB)`,
+            )
+          }
+          onExportError={(msg) => appendLog(`[EXPORT] MP4 ERROR: ${msg}`)}
         />
       )}
     </div>

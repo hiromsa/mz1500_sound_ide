@@ -128,6 +128,12 @@ export class TrackSequencer {
   /** 非連動ノイズの分周ヒント (直近の音符の音名から算出)。 */
   private noiseRateHint = 0;
 
+  /** 直近ノート開始時の MIDI ノート番号 (transpose 適用済み, 0-127)。 */
+  private currentMidiNoteValue = 60;
+
+  /** ノート開始 (startNote) ごとに単調増加する識別カウンタ。 */
+  private noteAttackCount = 0;
+
   constructor(song: MzsdSong, trackIndex: number, chips: ChipBank) {
     this.song = song;
     this.chips = chips;
@@ -151,6 +157,32 @@ export class TrackSequencer {
 
   get isEnded(): boolean {
     return this.ended;
+  }
+
+  /** 現在発音中 (キーオン) かどうか。 */
+  get isNoteOn(): boolean {
+    return this.noteOn;
+  }
+
+  /** 直近ノート開始時の MIDI ノート番号 (transpose 適用済み, 0-127)。 */
+  get currentMidiNote(): number {
+    return this.currentMidiNoteValue;
+  }
+
+  /** ノート開始ごとに単調増加するシーケンス番号 (連続同音トリガ識別用)。 */
+  get attackSequence(): number {
+    return this.noteAttackCount;
+  }
+
+  /** 現在のトラック正規化音量 (0.0-1.0)。 */
+  get normalizedLevel(): number {
+    if (this.isBeep) {
+      return this.attenuation < 15 ? 1 : 0;
+    }
+    if (this.isFm && this.fineVolume) {
+      return Math.min(Math.max(this.fmVolume / 127, 0), 1);
+    }
+    return Math.min(Math.max((15 - this.attenuation) / 15, 0), 1);
   }
 
   /** 演奏を開始オフセットへ戻す (L ループ復帰 / 先頭リセット)。 */
@@ -384,6 +416,9 @@ export class TrackSequencer {
     this.noteOn = true;
     this.sweepElapsed = 0;
     this.attenuation = 15 - this.volume;
+    const resolvedMidi = Math.min(Math.max(note + this.transpose, 0), 127);
+    this.currentMidiNoteValue = resolvedMidi;
+    this.noteAttackCount++;
     if (this.venvIndex >= 0) {
       this.venvPos = 0;
       this.venvReleasing = false;
