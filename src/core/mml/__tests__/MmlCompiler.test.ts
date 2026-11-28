@@ -192,4 +192,46 @@ describe('MmlCompiler', () => {
     expect(result.success).toBe(false);
     expect(result.diagnostics.some((d) => d.message.includes('@SW は廃止されました。@PS を使用してください'))).toBe(true);
   });
+
+  it('#OCTAVE REVERSE 指定時は < でオクターブが上がり、> で下がる', () => {
+    const mml = [
+      '#OCTAVE REVERSE',
+      'P1 o4 c < d > e',
+    ].join('\n');
+    const result = compile(mml);
+    expect(result.success).toBe(true);
+
+    const p1 = getTrackData(result, 'P1');
+    const notes: number[] = [];
+    for (let i = 0; i < p1.length; i++) {
+      if (p1[i] === 0x00) {
+        notes.push(p1[i + 1]);
+        i += 5;
+      }
+    }
+    // o4 c (60), < で o5 d (74), > で o4 e (64)
+    expect(notes).toEqual([60, 74, 64]);
+  });
+
+  it('コメント内の #OCTAVE REVERSE は無視し、複数指定時は最後の #OCTAVE を採用する', () => {
+    const mml = [
+      '; #OCTAVE REVERSE',
+      '#OCTAVE REVERSE',
+      '#OCTAVE NORMAL',
+      'P1 o4 c < d > e',
+    ].join('\n');
+    const result = compile(mml);
+    expect(result.success).toBe(true);
+
+    const p1 = getTrackData(result, 'P1');
+    const notes: number[] = [];
+    for (let i = 0; i < p1.length; i++) {
+      if (p1[i] === 0x00) {
+        notes.push(p1[i + 1]);
+        i += 5;
+      }
+    }
+    // NORMAL 扱い: o4 c (60), < で o3 d (50), > で o4 e (64)
+    expect(notes).toEqual([60, 50, 64]);
+  });
 });

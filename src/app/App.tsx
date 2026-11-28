@@ -457,7 +457,11 @@ function App() {
 
     let transformed = source;
     let totalChanges = 0;
-    for (const operation of request.operations) {
+    const reverseOctave = songMetadata.octaveDirection === 'REVERSE';
+    for (const rawOperation of request.operations) {
+      const operation = rawOperation.kind === 'transpose' && rawOperation.reverseOctave === undefined
+        ? { ...rawOperation, reverseOctave }
+        : rawOperation;
       const result = applyMmlTransform(transformed, operation);
       transformed = result.source;
       totalChanges += result.changedCount;
@@ -474,7 +478,7 @@ function App() {
 
     const scopeLabel = useSelection ? ' / 選択範囲のみ' : '';
     appendLog(`[MML TRANSFORM] ${request.description} (${totalChanges} 件を適用${scopeLabel})`);
-  }, [appendLog]);
+  }, [appendLog, songMetadata.octaveDirection]);
 
   // 演奏ファサードを遅延生成する (AudioContext はユーザ操作内の play 時に生成される)
   const ensurePlayer = useCallback((): Player => {

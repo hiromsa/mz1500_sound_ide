@@ -11,6 +11,7 @@
  * - 行内コメント (`;` / `/` 以降) は書き換えない
  * - 戻り値の `changedCount` は実際に書き換わったトークン数 (0 = 変更なし)
  */
+import { resolveOctaveReverse } from '../mml/MmlCompiler';
 import {
   extractDeclarationTokens,
   resolveLineScopes,
@@ -24,7 +25,7 @@ export type MmlTransformOperation =
   /** 対象トラックの `o` コマンド値を一括シフト (0-10 にクランプ)。 */
   | { kind: 'shiftOctave'; targetTracks: readonly string[]; shift: number }
   /** 対象トラックの音符を半音単位で移調 (オクターブ跨ぎは `o` コマンド挿入で表現)。 */
-  | { kind: 'transpose'; targetTracks: readonly string[]; semitones: number }
+  | { kind: 'transpose'; targetTracks: readonly string[]; semitones: number; reverseOctave?: boolean }
   /** 対象トラックの音量を加減算 / 割合スケーリング (PSG `v` 0-15、FM `@v` 0-127 にクランプ)。 */
   | { kind: 'scaleVolume'; targetTracks: readonly string[]; add: number; percent: number };
 
@@ -95,6 +96,8 @@ function readAtTokenEnd(body: string, from: number): number {
 
 /** トークン走査時の書き換えハンドラ。null を返したトークンは無置換 (変更なし扱い)。 */
 interface BodyTransformHandlers {
+  /** `#OCTAVE REVERSE` 時は true (`<` で上昇、`>` で下降)。 */
+  readonly reverseOctave?: boolean;
   /** `o` コマンドの値 (`oN` 形式の置換テキストを返す)。 */
   onOctaveValue?(value: number): string | null;
   /** `<` / `>` コマンド (オクターブ相対移動)。 */
@@ -206,7 +209,8 @@ function transformTrackBody(
     }
 
     if (c === '<' || c === '>') {
-      const direction = c === '<' ? -1 : 1;
+      const baseDirection = c === '<' ? -1 : 1;
+      const direction: 1 | -1 = handlers.reverseOctave ? (baseDirection === 1 ? -1 : 1) : baseDirection;
       handlers.onOctaveShift?.(direction);
       sourceOctave = clampOctave(sourceOctave + direction);
       outputOctave = clampOctave(outputOctave + direction);
@@ -381,7 +385,12 @@ function applyShiftOctave(source: string, targetTracks: readonly string[], shift
  * 複数トラック同時指定 (`F1,F2`) の行では先頭対象トラックの状態で変換し、
  * 結果のオクターブを行終端時に全対象トラックへ同期する。
  */
-function applyTranspose(source: string, targetTracks: readonly string[], semitones: number): MmlTransformResult {
+function applyTranspose(
+  source: string,
+  targetTracks: readonly string[],
+  semitones: number,
+  reverseOctave: boolean,
+): MmlTransformResult {
   const targetSet = new Set(targetTracks);
   const scopes = resolveLineScopes(source);
   const counter: TokenCounter = { count: 0 };
@@ -402,7 +411,8 @@ function applyTranspose(source: string, targetTracks: readonly string[], semiton
       sourceOctaveByTrack.get(track) ?? DEFAULT_OCTAVE,
       outputOctaveByTrack.get(track) ?? DEFAULT_OCTAVE,
       {
-      onNote: ({ letter, accidental, octave, outputOctave, inTuplet }) => {
+        reverseOctave,
+        onNote: ({ letter, accidental, octave, outputOctave, inTuplet }) => {
         const current = noteNumber(octave, letter, accidental);
 
         // 連符 (`{ceg}`) 内は `o` コマンドを挿入できないため現在オクターブの音域にクランプする
@@ -484,7 +494,12 @@ export function applyMmlTransform(source: string, operation: MmlTransformOperati
     case 'shiftOctave':
       return applyShiftOctave(source, operation.targetTracks, operation.shift);
     case 'transpose':
-      return applyTranspose(source, operation.targetTracks, operation.semitones);
+      return applyTranspose(
+        source,
+        operation.targetTracks,
+        operation.semitones,
+        operation.reverseOctave ?? resolveOctaveReverse(source),
+      );
     case 'scaleVolume':
       return applyScaleVolume(source, operation.targetTracks, operation.add, operation.percent);
   }

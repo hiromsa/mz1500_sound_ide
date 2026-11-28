@@ -6,8 +6,8 @@
 ---
 
 ## 1. 現在のステータス概要
-- **バージョン**: `v0.0.1-beta.155+350d183`（コミット通番＋短縮ハッシュ ハイブリッド方式）
-- **テスト通過状況**: 全 53 テストファイル / 704 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
+- **バージョン**: `v0.0.1-beta.156+48facdd`（コミット通番＋短縮ハッシュ ハイブリッド方式）
+- **テスト通過状況**: 全 53 テストファイル / 709 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
 - **型検査状況**: エラー 0 件（`npx tsc -b`）
 - **主要機能の稼働状況**:
   - Web ネイティブ MML コンパイラ（9ch / 17ch / ワークトラック W1〜W99 対応）
@@ -63,6 +63,16 @@
 ---
 
 ## 3. 直近の完了作業（最新）
+
+- **fix(mml): `#OCTAVE REVERSE` ディレクティブをコンパイラおよび MML TRANSFORM へ反映 (`src/core/mml/MmlCompiler.ts`, `src/core/mml/parser/MmlParser.ts`, `src/core/transform/mmlTransformEngine.ts`, `src/utils/mmlCaretParser.ts`, `src/app/App.tsx`, 各テスト)** (2026-11-28):
+  - **背景**: エディタ補助（`mmlCaretParser.ts` / `mmlNoteInserter.ts`）と `SongSetupPanel` は `#OCTAVE REVERSE` に対応していた一方、`MmlCompiler` が `#OCTAVE` 行を除去して捨てており、コンパイル・演奏時および MML TRANSFORM 半音移調時に `<` / `>` が反転していなかった。
+  - **対応内容**:
+    1. `MmlCompiler.ts` に `parseOctaveReverseDirective` / `resolveOctaveReverse` を実装（コメント行を除外し、複数指定時は最後の `#OCTAVE` を採用）して `MmlParser` へ `reverseOctave` を伝達。
+    2. `MmlParser.ts` で `reverseOctave` に応じて `<` / `>` のオクターブ増減方向を反転。
+    3. `mmlCaretParser.ts` の `isReverseOctaveDirective` も `resolveOctaveReverse` に統一。
+    4. `mmlTransformEngine.ts` の `transpose` および `App.tsx` の選択範囲変換で `#OCTAVE REVERSE` を引き継ぐよう対応。
+    5. `MmlCompiler.test.ts` (+2) と `mmlTransformEngine.test.ts` (+1) にテストを追加。
+  - **検証**: `npx tsc -b` エラー 0 / `npm run lint` 警告 0 / `npm test` 全 53 ファイル・709 件合格 (+3, 1 skip) / `npm run build` 成功。
 
 - **feat(export): アクティブ曲の横スクロールピアノロール付き MP4 動画エクスポートを実装 (`src/core/export/PianoRollTimelineBuilder.ts`, `PianoRollCanvasRenderer.ts`, `Mp4VideoExporter.ts`, `src/view/Mp4ExportModal.tsx`, `src/app/App.tsx`, `MzsdSequencer.ts`, `TrackSequencer.ts`, 各テスト・仕様書)** (2026-11-25):
   - **背景・ユーザー要望**: アクティブ曲を横スクロール型のクールなピアノロール動画 (`.mp4`) として書き出したい。

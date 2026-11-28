@@ -1,6 +1,7 @@
 import type { SoundEngineType } from './virtualSynth';
 import { buildMacroCommandPatternSource, buildMacroDefinitionLinePatternSource } from './mmlMacroDictionary';
 import { findDefinitionAt, findDefinitionBlocks, type MmlDefinitionKind } from './mmlContextParser';
+import { resolveOctaveReverse } from '../core/mml/MmlCompiler';
 
 /**
  * MML キャレット位置の演奏コンテキスト (トラック名・音源・オクターブ・音量・各ID等)。
@@ -316,7 +317,7 @@ export class MmlCaretContextTracker {
 
 /** #OCTAVE REVERSE ディレクティブの判定 (ヘッダー指定時は < > の方向が反転する) */
 export function isReverseOctaveDirective(content: string): boolean {
-  return /#OCTAVE\s+REVERSE\b/i.test(content);
+  return resolveOctaveReverse(content);
 }
 
 /**

@@ -49,6 +49,7 @@ export class MmlParser {
   private readonly penvIndexByNumber = new Map<number, number>();
   private readonly psIndexByNumber = new Map<number, number>();
   private readonly toneIndexByNumber = new Map<number, number>();
+  private readonly reverseOctave: boolean;
 
   private result = new ParseResult();
 
@@ -60,9 +61,11 @@ export class MmlParser {
     diagnostics: MmlDiagnostic[],
     peIndexByNumber?: ReadonlyMap<number, number>,
     psIndexByNumber?: ReadonlyMap<number, number>,
+    reverseOctave: boolean = false,
   ) {
     this.source = source;
     this.diagnostics = diagnostics;
+    this.reverseOctave = reverseOctave;
 
     volumeEnvelopes.forEach((env, i) => {
       this.venvIndexByNumber.set(env.number, i);
@@ -195,8 +198,8 @@ export class MmlParser {
       case c === ']': return this.processLoopEnd(line, pos, lineNo, tracks);
       case c === 'L': return this.processWholeLoopMark(pos, tracks);
       case c === 'o': return this.processOctave(line, pos, lineNo, tracks);
-      case c === '<': return this.processOctaveShift(line, pos, -1, tracks);
-      case c === '>': return this.processOctaveShift(line, pos, 1, tracks);
+      case c === '<': return this.processOctaveShift(line, pos, this.reverseOctave ? 1 : -1, tracks);
+      case c === '>': return this.processOctaveShift(line, pos, this.reverseOctave ? -1 : 1, tracks);
       case c === 'l': return this.processDefaultLength(line, pos, lineNo, tracks);
       case c === 't': return this.processTempo(line, pos, lineNo, tracks);
       case c === 'v': return this.processVolume(line, pos, lineNo, tracks);

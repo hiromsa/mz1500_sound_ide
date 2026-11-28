@@ -424,6 +424,28 @@ describe('integration with MmlCompiler', () => {
     expect(notes).toEqual([72, 61]);
   });
 
+  it('keeps note numbers under #OCTAVE REVERSE when transposing across < and >', () => {
+    const original = '#OCTAVE REVERSE\nP1 o4 c < c > c';
+    const transformed = applyMmlTransform(original, {
+      kind: 'transpose',
+      targetTracks: ['P1'],
+      semitones: 2,
+    });
+    const result = compile(transformed.source);
+    expect(result.success).toBe(true);
+
+    const data = trackBytes(result, 'P1');
+    const notes: number[] = [];
+    for (let i = 0; i < data.length; i++) {
+      if (data[i] === 0x00) {
+        notes.push(data[i + 1]);
+        i += 5;
+      }
+    }
+    // 元: o4 c (60), < o5 c (72), > o4 c (60) → +2半音: 62, 74, 62
+    expect(notes).toEqual([62, 74, 62]);
+  });
+
   it('compiles all sample songs with zero errors after transforms', () => {
     for (const file of SAMPLE_MML_FILES) {
       let source = applyMmlTransform(file.content, {

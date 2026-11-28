@@ -79,6 +79,31 @@ function parseMacroHeader(
  * メタデータのため演奏データには影響しない (コンパイル前に除去する)。
  */
 const headerRegex = /^[ \t]*#(?:TITLE|COMPOSER|OCTAVE|OPM|FM)\b[^\r\n]*/gim;
+const octaveDirectiveRegex = /^[ \t]*#OCTAVE[ \t]+(NORMAL|REVERSE)\b/i;
+
+/** ヘッダ行から #OCTAVE NORMAL / REVERSE を読み取る (該当なしは null)。 */
+function parseOctaveReverseDirective(headerLine: string): boolean | null {
+  const withoutComment = headerLine.replace(/[;/].*$/, '');
+  const match = octaveDirectiveRegex.exec(withoutComment);
+  if (match === null) {
+    return null;
+  }
+
+  return match[1].toUpperCase() === 'REVERSE';
+}
+
+/** MML ソース全体の #OCTAVE ディレクティブから REVERSE 設定を解決する (後勝ち・コメント行除外)。 */
+export function resolveOctaveReverse(source: string): boolean {
+  let reverse = false;
+  for (const line of source.split(/\r?\n/)) {
+    const directiveReverse = parseOctaveReverseDirective(line);
+    if (directiveReverse !== null) {
+      reverse = directiveReverse;
+    }
+  }
+
+  return reverse;
+}
 
 /** MML コンパイラ。 */
 export class MmlCompiler {
@@ -150,8 +175,16 @@ export class MmlCompiler {
       },
     );
 
-    // 2) ヘッダディレクティブ (#TITLE など) を行位置を崩さずに除去する
-    const withoutHeaders = cleaned.replace(headerRegex, (match) => blankOut(match));
+    // 2) ヘッダディレクティブ (#TITLE など) を行位置を崩さずに除去しつつ、#OCTAVE 方向を解釈する
+    let reverseOctave = false;
+    const withoutHeaders = cleaned.replace(headerRegex, (match) => {
+      const directiveReverse = parseOctaveReverseDirective(match);
+      if (directiveReverse !== null) {
+        reverseOctave = directiveReverse;
+      }
+
+      return blankOut(match);
+    });
 
     // 3) 本体パース + コード生成
     const parser = new MmlParser(
@@ -162,6 +195,7 @@ export class MmlCompiler {
       diagnostics,
       peIndexByNumber,
       psIndexByNumber,
+      reverseOctave,
     );
     const parseResult = parser.parse();
 
