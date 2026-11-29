@@ -133,17 +133,12 @@ FlexboxおよびCSS Gridを活用し、解像度変化に追従するペイン�
 - **ファイルエクスプローラー (`FileExplorer.tsx`)**:
   - 左端に折りたたみ可能なツリービューサイドバー（幅 240px）を配置。
   - **エクスプローラー開閉トグル**: タブバー最左端のアイコンボタン（`PanelLeftClose` / `PanelLeftOpen`）で表示/非表示を切替可能。
-  - **Sample MML（プリセット・2026-09-07 より `samples/` フォルダ連動）**: プロジェクトルートの `samples/` 配下の `*.mml` を Vite `import.meta.glob`（`?raw` / eager）でビルド時に全件取り込み、**実フォルダ構造そのまま**のツリーとして表示（フォルダは初期展開）。クリックでエディタのタブに即時展開され、BUILD/PLAY でそのまま試聴できる。ユーザーは `samples/` にファイル・サブフォルダを追加するだけで SAMPLE MML ツリーへ自動反映され、`npm test` により samples/ 配下の全 .mml がエラー・警告ゼロでコンパイルできることが自動検証される。中身の無いダミーだった `demos/`・`templates/` は本変更で廃止。
-  - **`samples/mml_reference/`（ユーザー MML サンプル置き場・2026-09-07 新設）**: 自作 MML を追加するためのデフォルトフォルダ。サブフォルダの作成も可。使い方は同梱 `README.md` を参照。
-  - **`samples/classics/`（著作権フリー古典楽曲集）**: パブリックドメインの古典楽曲 5 曲を .mml 実ファイルとして収録（旧 `src/data/sampleMmlSongs.ts` の TS 組み込み文字列からの移行）。全曲とも全トラック先頭に `L` を配置した「曲頭永久ループ」構成で、初期化コマンド（音量・音色等）は `L` より後に記述するためループ復帰時も音色/音量が復元される。classics/ 配下の作法規約（全トラック `L` 宣言 / BEEP トラックの音量コマンド禁止 / FM 使用時 `#OPM ON` 宣言 / トラックテーブルの loopOffset == dataOffset）を `src/data/__tests__/sampleMmlSongs.test.ts` で自動検証。収録曲は以下の 5 曲:
-
-    | ファイル名 | 曲名 / 原曲 | 使用音源・構成 |
-    | :--- | :--- | :--- |
-    | `classic_fur_elise.mml` | エリーゼのために / L. v. Beethoven (1810) | PSG ×3（P1メロディ / P2アルペジオ / P3低音保持） |
-    | `classic_ode_to_joy.mml` | 歓喜の歌（交響曲第9番）/ L. v. Beethoven (1824) | BEEP メロディ（音量指定なし）+ PSG ×2 + N1 ノイズドラム |
-    | `classic_menuett_g.mml` | メヌエット ト長調 / C. Petzold (1725頃) | PSG ×2（メロディ + 分散和音ベース） |
-    | `classic_pachelbel_canon.mml` | カノン ニ長調 / J. Pachelbel (1690頃) | FM ×3（`#OPM ON`・FM音色 @1/@2・`@v` 音量・2分→4分→8分変奏） |
-    | `classic_twinkle_star.mml` | きらきら星 / フランス民謡（Mozart K.265） | FM + PSG + BEEP + Noise 全音源デモ（`#OPM ON`） |
+  - **Sample MML（プリセット・2026-11-29 用途別・音源別に刷新）**: プロジェクトルートの `samples/` 配下の `*.mml` を Vite `import.meta.glob`（`?raw` / eager）でビルド時に全件取り込み、**実フォルダ構造そのまま**のツリーとして表示（フォルダは初期展開）。クリックでエディタのタブに即時展開され、BUILD/PLAY でそのまま試聴できる。ユーザーは `samples/` にファイル・サブフォルダを追加するだけで SAMPLE MML ツリーへ自動反映され、`npm test` により samples/ 配下の全 .mml がエラー・警告ゼロでコンパイルできることが自動検証される。
+  - **用途別・音源別フォルダ構成（全 15 サンプル・[samples/README.md](../../samples/README.md) 参照）**:
+    - `01_quickstart/`: 最短入門（PSG 単音メロディ / 4パートアンサンブル / BEEP チャイム）
+    - `02_by_sound_source/`: 音源別ガイド（BEEP 表現 / DCSG 矩形波 `@VE`・左右定位 / DCSG ノイズ・`@IN` / FM YM2151 `@1〜@4`・`@v`・`p`）
+    - `03_by_purpose/`: 用途別レシピ（ゲーム効果音 SFX / 勝利ファンファーレ / 標準9chループBGM / FM拡張ループBGM）
+    - `04_techniques/`: MML テクニック集（テンポ・連符・`q`/`@q` / `@PE`・`@PS`・`D` / `#OCTAVE REVERSE`・`K` / 作業トラック `W1〜W2`）
   - **Local Files（ローカルフォルダ）**:
     - `OPEN LOCAL FOLDER...` ボタンによりローカルフォルダの選択・表示が可能（Chromium 系ブラウザでは File System Access API `showDirectoryPicker`、非対応環境では `<input webkitdirectory>` フォールバック）。
     - 読み込んだローカルフォルダのツリー構造と各ファイル内容は IndexedDB / localStorage に自動永続化され、ブラウザ再読み込み時にも完全復元される。

@@ -6,8 +6,8 @@
 ---
 
 ## 1. 現在のステータス概要
-- **バージョン**: `v0.0.1-beta.156+48facdd`（コミット通番＋短縮ハッシュ ハイブリッド方式）
-- **テスト通過状況**: 全 53 テストファイル / 709 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
+- **バージョン**: `v0.0.1-beta.157+0a1c682`（コミット通番＋短縮ハッシュ ハイブリッド方式）
+- **テスト通過状況**: 全 53 テストファイル / 707 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
 - **型検査状況**: エラー 0 件（`npx tsc -b`）
 - **主要機能の稼働状況**:
   - Web ネイティブ MML コンパイラ（9ch / 17ch / ワークトラック W1〜W99 対応）
@@ -63,6 +63,17 @@
 ---
 
 ## 3. 直近の完了作業（最新）
+
+- **feat(docs): 初心者向けに用途別・音源別（BEEP / DCSG / FM）のサンプル MML 一式を刷新 (`samples/**`, `src/data/__tests__/sampleMmlSongs.test.ts`, `src/core/mml/__tests__/MmlSamplesCompile.test.ts`, `src/core/export/__tests__/QdfPlayerBuilder.test.ts`, `tools/qdf-probe/*.test.ts`, `docs/specification/ui.md`)** (2026-11-29):
+  - **背景・ユーザー要望**: 旧サンプル MML（`classics/`・`mml_reference/`）をすべて廃止し、初心者が「用途別」および「音源別（BEEP / DCSG / FM）」で MML の使い方を直感的に学べる構成へ刷新する。
+  - **対応内容**:
+    1. **4 フォルダ 15 サンプル＋ガイド README 作成 (`samples/README.md`)**:
+       - `01_quickstart/` (3): 最短入門（単音メロディ・4パートアンサンブル・BEEPチャイム）
+       - `02_by_sound_source/` (4): 音源別ガイド（BEEP アルペジオ＆スイープ / DCSG 矩形波 `@VE`・`D`・左右定位 / DCSG ノイズ・`@IN` / FM YM2151 4OP 音色・`@v`・`p`）
+       - `03_by_purpose/` (4): 用途別レシピ（ゲーム効果音 SFX / 勝利ファンファーレ / 標準 9ch ループ BGM / 拡張 FM ループ BGM）
+       - `04_techniques/` (4): テクニック集（テンポ・連符・`q`/`@q` / `@PE`・`@PS`・`D` / `#OCTAVE REVERSE`・`K` / 作業トラック `W1`〜`W2`）
+    2. **テスト・プローブ・ドキュメント追従**: `sampleMmlSongs.test.ts` を 4 フォルダ 15 曲構成＆`MzsdSequencer` 実演奏によるループ曲トラック同期検証へ更新し、`MmlSamplesCompile.test.ts` の走査対象を `samples/` 全体へ拡張。`QdfPlayerBuilder.test.ts`、`qdf-probe.test.ts`、`fm-probe.test.ts`、`docs/specification/ui.md` を新サンプルに合わせて更新。
+  - **検証**: `npx tsc -b` エラー 0 / `npm run lint` 警告 0 / `npm test` 全 53 ファイル・707 件合格 (1 skip) / `npm run test:probe` 全 4 ファイル・6 件合格 / `npm run build` 成功。
 
 - **fix(mml): `#OCTAVE REVERSE` ディレクティブをコンパイラおよび MML TRANSFORM へ反映 (`src/core/mml/MmlCompiler.ts`, `src/core/mml/parser/MmlParser.ts`, `src/core/transform/mmlTransformEngine.ts`, `src/utils/mmlCaretParser.ts`, `src/app/App.tsx`, 各テスト)** (2026-11-28):
   - **背景**: エディタ補助（`mmlCaretParser.ts` / `mmlNoteInserter.ts`）と `SongSetupPanel` は `#OCTAVE REVERSE` に対応していた一方、`MmlCompiler` が `#OCTAVE` 行を除去して捨てており、コンパイル・演奏時および MML TRANSFORM 半音移調時に `<` / `>` が反転していなかった。

@@ -1,0 +1,47 @@
+; ==============================================================================
+; 【用途】メロディ＋ハモリ＋ベース＋リズムで「1 曲」にまとめる
+; 【音源】DCSG 標準構成（P1〜P3 + N1 ノイズ）
+; 【学べること】
+;   1. 複数トラックの同時演奏（同じ小節数でそろえるとズレません）
+;   2. 音量 v (0-15) のバランス調整（主旋律 > ハモリ > ベース）
+;   3. トラック先頭の L による永久ループ
+; ==============================================================================
+#TITLE "02 Chord and Bass"
+#COMPOSER "MZ-1500 Sound IDE"
+#OPM OFF
+#OCTAVE NORMAL
+
+; 曲全体のテンポ（全トラックに適用されます）
+t128
+
+; --- P1: 主旋律（音量 13 でくっきり前に出す） ---
+P1 L o5 l8 v13 q7
+P1 e4 g > c4 < b a g  f4 a g4. e4
+P1 d4 f e4 d8 c4  d2 g4 r4
+P1 e4 g > c8 d e4.  d4 c < b4. g4
+P1 a4 > c < b4. g4  > c2. r4
+
+; --- P2: ハモリ（主旋律の 3 度・6 度下を音量 9 で支える） ---
+P2 L o5 l8 v9 q7
+P2 c4 e g4 g f e  d4 f e4. c4
+P2 < b4 > d c4 < b8 a4  b2 > d4 r4
+P2 c4 e g8 a > c4.  < b4 a g4. e4
+P2 f4 a g4. d4  e2. r4
+
+; --- P3: ベース（低い音域 o3 で 8 分刻みの土台を作る） ---
+P3 L o3 l8 v10 q6
+P3 c r c > c < c r c > c  < f r f > f < c r c > c
+P3 < g r g > g < a r a > a  < g r g > g < g > d < g r
+P3 c r c > c < c r c > c  < g r g > g < e r e > e
+P3 < f r f > f < g r g > g  c r g r c2
+
+; --- N1: 簡易ドラム（@WN1=ホワイトノイズ、c=低い音=バスドラ風 / g=高い音=ハット風） ---
+N1 L o4 l8 @WN1 q2
+N1 v11 c v6 g v12 e v6 g v11 c v6 g v12 e v6 g
+N1 v11 c v6 g v12 e v6 g v11 c v6 g v12 e v6 g
+N1 v11 c v6 g v12 e v6 g v11 c v6 g v12 e v6 g
+N1 v11 c v6 g v12 e v6 g v11 c v8 e v12 e v9 g
+N1 v11 c v6 g v12 e v6 g v11 c v6 g v12 e v6 g
+N1 v11 c v6 g v12 e v6 g v11 c v6 g v12 e v6 g
+N1 v11 c v6 g v12 e v6 g v11 c v6 g v12 e v6 g
+N1 v11 c v6 g v12 e v6 g v12 c4 r4

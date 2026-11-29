@@ -2,31 +2,42 @@
  * SAMPLE MML (samples/ フォルダ) のデータ整合性テスト。
  *
  * - samples/ 配下の全 .mml がエラー / 警告なしでコンパイルできること
- * - id / パスの一意性と検索ヘルパーの動作
- * - classics/ 楽曲の作法規約 (曲頭永久ループ L / BEEP 音量不可 / #OPM 連動)
- * を保証する。ユーザーが samples/ に追加した .mml も自動的に検証対象になる。
+ * - 用途別・音源別 4 フォルダ構成と id / パスの一意性
+ * - 全サンプルの作法規約 (BEEP 音量不可 / #OPM 連動 / ループ曲のトラック同期)
  */
 import { describe, expect, it } from 'vitest';
+import { ChipBank } from '../../core/chips/ChipBank';
 import { MmlCompiler } from '../../core/mml/MmlCompiler';
-import { DiagnosticSeverity } from '../../core/mml/TrackId';
+import { MzsdSequencer } from '../../core/player/MzsdSequencer';
+import { MzsdSong } from '../../core/player/MzsdSong';
 import {
   SAMPLE_MML_FILES,
   findSampleFileById,
   findSampleFileByRelativePath,
 } from '../sampleMmlSongs';
 
-/** classics/ フォルダ (著作権フリー古典楽曲集) のファイルのみ取得する。 */
-const classics = SAMPLE_MML_FILES.filter((file) => file.folderPath === 'classics');
+/** 永久ループ (L) を持つマルチトラック曲。 */
+const LOOPING_SAMPLE_IDS: readonly string[] = [
+  '01_quickstart/02_chord_and_bass_psg.mml',
+  '02_by_sound_source/01_beep_melody_and_arpeggio.mml',
+  '02_by_sound_source/02_dcsg_psg_expressions.mml',
+  '02_by_sound_source/03_dcsg_noise_drums_and_sfx.mml',
+  '02_by_sound_source/04_fm_ym2151_voices.mml',
+  '03_by_purpose/03_bgm_loop_psg_chip.mml',
+  '03_by_purpose/04_bgm_loop_fm_opm.mml',
+  '04_techniques/04_work_tracks_sketch.mml',
+];
 
 describe('sampleMmlSongs', () => {
-  it('samples/ フォルダから .mml が読み込まれ、classics に 5 曲ある', () => {
-    expect(classics.map((file) => file.fileName)).toEqual([
-      'classic_fur_elise.mml',
-      'classic_menuett_g.mml',
-      'classic_ode_to_joy.mml',
-      'classic_pachelbel_canon.mml',
-      'classic_twinkle_star.mml',
+  it('samples/ フォルダから用途別・音源別の 4 フォルダ構成で読み込まれる', () => {
+    const folders = [...new Set(SAMPLE_MML_FILES.map((file) => file.folderPath))];
+    expect(folders).toEqual([
+      '01_quickstart',
+      '02_by_sound_source',
+      '03_by_purpose',
+      '04_techniques',
     ]);
+    expect(SAMPLE_MML_FILES.length).toBe(15);
   });
 
   it('id と相対パスはユニークであり、各メタ情報が正しく生成されている', () => {
@@ -53,23 +64,17 @@ describe('sampleMmlSongs', () => {
     expect(SAMPLE_MML_FILES).toEqual(sorted);
   });
 
-  it('全サンプル MML がエラーなしでコンパイル成功する', () => {
+  it('全サンプル MML がエラー・警告なしでコンパイル成功する', () => {
     for (const file of SAMPLE_MML_FILES) {
       const result = new MmlCompiler().compile(file.content);
-      const errors = result.diagnostics.filter(d => d.severity === DiagnosticSeverity.Error);
 
-      expect(errors, `${file.id}: ${JSON.stringify(errors)}`).toHaveLength(0);
+      expect(
+        result.diagnostics,
+        `${file.id}: ${JSON.stringify(result.diagnostics)}`,
+      ).toHaveLength(0);
       expect(result.success, file.id).toBe(true);
       expect(result.musicData, file.id).not.toBeNull();
       expect(result.totalFrames, file.id).toBeGreaterThan(0);
-
-      // classics/ 配下の公式曲は警告も含めてゼロであることを保証
-      if (file.folderPath === 'classics') {
-        expect(
-          result.diagnostics,
-          `${file.id}: ${JSON.stringify(result.diagnostics)}`,
-        ).toHaveLength(0);
-      }
     }
   });
 
@@ -82,67 +87,68 @@ describe('sampleMmlSongs', () => {
     expect(findSampleFileByRelativePath('samples/not_exist.mml')).toBeUndefined();
   });
 
-  // === 以下は classics/ 楽曲の作法規約テスト (ユーザー追加曲には適用しない) ===
+  it('FM トラック (F1〜F8) の使用と #OPM ON の宣言が一致する', () => {
+    for (const file of SAMPLE_MML_FILES) {
+      const nonCommentLines = file.content
+        .split('\n')
+        .map((line) => line.replace(/;.*$/, '').trim())
+        .join('\n');
+      const usesFm = /(^|\n)\s*F[1-8]\b/.test(nonCommentLines);
+      const declaresOpmOn = /^#OPM\s+ON\b/im.test(nonCommentLines);
 
-  it('[classics] FM トラック (F1〜F8) の使用と #OPM ON の宣言が一致する', () => {
-    for (const file of classics) {
-      const usesFm = /(^|\s)F[1-8]\b/.test(file.content);
-      const declaresOpmOn = /#OPM\s+ON\b/i.test(file.content);
-
-      expect(usesFm, file.fileName).toBe(declaresOpmOn);
+      expect(usesFm, file.id).toBe(declaresOpmOn);
     }
   });
 
-  it('[classics] BEEP トラック (B1) の行に音量コマンド (v / @VE) を書いていない', () => {
-    for (const file of classics) {
-      const beepLines = file.content.split('\n').filter((line) => line.trimStart().startsWith('B1'));
+  it('BEEP トラック (B1) の行に音量コマンド (v / @VE) を書いていない', () => {
+    for (const file of SAMPLE_MML_FILES) {
+      const beepLines = file.content
+        .split('\n')
+        .map((line) => line.replace(/;.*$/, '').trim())
+        .filter((line) => /^B1\b/.test(line));
 
-      // B1 を使用しない曲はチェック対象外 (BEEP はハードウェア的に音量制御不可)
       for (const line of beepLines) {
-        expect(line, file.fileName).not.toMatch(/(^|\s)v\d+/);
-        expect(line, file.fileName).not.toMatch(/@VE/i);
+        expect(line, file.id).not.toMatch(/(^|\s)v\d+/);
+        expect(line, file.id).not.toMatch(/@VE/i);
       }
     }
   });
 
-  it('[classics] 使用中の全トラックが先頭行で L を宣言している (曲頭永久ループの規約)', () => {
-    for (const file of classics) {
-      const usedTracks = new Set<string>();
-      const loopTracks = new Set<string>();
-
-      for (const rawLine of file.content.split('\n')) {
-        const line = rawLine.trim();
-        const match = line.match(/^(P[1-6]|N[12]|B1|F[1-8])\b/);
-        if (match === null) {
-          continue;
-        }
-
-        usedTracks.add(match[1]);
-        if (/^(P[1-6]|N[12]|B1|F[1-8])\s+L\b/.test(line)) {
-          loopTracks.add(match[1]);
-        }
-      }
-
-      const missing = [...usedTracks].filter((track) => !loopTracks.has(track));
-      expect(missing, file.fileName).toHaveLength(0);
-    }
-  });
-
-  it('[classics] 全トラックのループ復帰位置がトラックデータ先頭と一致する (曲頭ループ)', () => {
-    for (const file of classics) {
-      const result = new MmlCompiler().compile(file.content);
+  it('ループ BGM サンプルは全トラックで L を宣言し、曲長が同期している', () => {
+    for (const id of LOOPING_SAMPLE_IDS) {
+      const file = findSampleFileById(id);
+      expect(file, id).toBeDefined();
+      const result = new MmlCompiler().compile(file!.content);
       const data = result.musicData as Uint8Array;
-      // ヘッダ 10-11 バイト目にトラックテーブルのオフセットが格納される
-      // (トラックテーブル: dataOffset 2 バイト + loopOffset 2 バイト / トラック)
+      const song = MzsdSong.parse(data);
       const tableOffset = data[10] | (data[11] << 8);
 
       for (const track of result.tracks) {
         const slot = tableOffset + track.index * 4;
         const dataOffset = data[slot] | (data[slot + 1] << 8);
         const loopOffset = data[slot + 2] | (data[slot + 3] << 8);
-
-        expect(loopOffset, `${file.fileName}: ${track.id}`).toBe(dataOffset);
+        expect(loopOffset, `${id}: ${track.id} missing L`).toBe(dataOffset);
       }
+
+      // [ ... ] ループ展開後の実演奏フレーム数を MzsdSequencer で実測して比較する
+      const sequencer = new MzsdSequencer(song, new ChipBank(), false);
+      const endFrames = new Map<number, number>();
+      let frame = 0;
+      while (!sequencer.isFinished && frame < 20000) {
+        sequencer.tick();
+        frame++;
+        for (const track of result.tracks) {
+          if (!endFrames.has(track.index) && sequencer.tracks[track.index].isEnded) {
+            endFrames.set(track.index, frame);
+          }
+        }
+      }
+
+      const durations = result.tracks.map((track) => endFrames.get(track.index) ?? 0);
+      const minFrames = Math.min(...durations);
+      const maxFrames = Math.max(...durations);
+      expect(minFrames, `${id}: unfinished track`).toBeGreaterThan(0);
+      expect(maxFrames - minFrames, `${id}: track lengths ${durations.join(',')}`).toBeLessThanOrEqual(2);
     }
   });
 });

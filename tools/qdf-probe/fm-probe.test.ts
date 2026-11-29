@@ -22,7 +22,7 @@ describe('fm-probe', () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const repoRoot = resolve(here, '..', '..');
     const source = readFileSync(
-      join(repoRoot, 'samples', 'mml_reference', 'fm', 'fm_voice_macro.mml'),
+      join(repoRoot, 'samples', '02_by_sound_source', '04_fm_ym2151_voices.mml'),
       'utf8',
     );
 
@@ -101,7 +101,7 @@ describe('fm-probe', () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const repoRoot = resolve(here, '..', '..');
     const source = readFileSync(
-      join(repoRoot, 'samples', 'mml_reference', 'psg', 'psg_octave_transpose.mml'),
+      join(repoRoot, 'samples', '04_techniques', '03_octave_reverse_and_transpose.mml'),
       'utf8',
     );
 
@@ -139,7 +139,7 @@ describe('fm-probe', () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const repoRoot = resolve(here, '..', '..');
     const source = readFileSync(
-      join(repoRoot, 'samples', 'mml_reference', 'fm', 'fm_voice_macro.mml'),
+      join(repoRoot, 'samples', '02_by_sound_source', '04_fm_ym2151_voices.mml'),
       'utf8',
     );
 

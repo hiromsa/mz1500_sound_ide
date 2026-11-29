@@ -102,12 +102,12 @@ describe('QdfPlayerBuilder', () => {
 
   it('builds a valid multi-song .qdf image and estimates code size accurately', () => {
     const songs = [
-      loadCompiledSample('samples/classics/classic_fur_elise.mml'),
-      loadCompiledSample('samples/classics/classic_pachelbel_canon.mml'),
-      loadCompiledSample('samples/classics/classic_twinkle_star.mml'),
+      loadCompiledSample('samples/01_quickstart/02_chord_and_bass_psg.mml'),
+      loadCompiledSample('samples/03_by_purpose/03_bgm_loop_psg_chip.mml'),
+      loadCompiledSample('samples/03_by_purpose/04_bgm_loop_fm_opm.mml'),
     ];
 
-    const { image, build } = buildVfdPlayerQdf('CLASSIC COLLECTION', songs);
+    const { image, build } = buildVfdPlayerQdf('MZ1500 COLLECTION', songs);
     expect(image.length).toBe(QdfImageSize);
     expect(build.totalBytes).toBeLessThanOrEqual(QdfPlayerMaxExecutableSize);
     expect(estimateVfdPlayerCodeBytes(songs.length)).toBe(build.codeBytes);
@@ -115,10 +115,10 @@ describe('QdfPlayerBuilder', () => {
 
   it('renders VFD studio screen, animates level meters, and handles key controls in Z80DriverMachine', () => {
     const songs = [
-      loadCompiledSample('samples/classics/classic_fur_elise.mml'),
-      loadCompiledSample('samples/classics/classic_pachelbel_canon.mml'),
-      loadCompiledSample('samples/classics/classic_twinkle_star.mml'),
-      loadCompiledSample('samples/classics/classic_ode_to_joy.mml'),
+      loadCompiledSample('samples/01_quickstart/02_chord_and_bass_psg.mml'),
+      loadCompiledSample('samples/03_by_purpose/03_bgm_loop_psg_chip.mml'),
+      loadCompiledSample('samples/03_by_purpose/04_bgm_loop_fm_opm.mml'),
+      loadCompiledSample('samples/03_by_purpose/02_jingle_fanfare.mml'),
     ];
 
     const { executableImage } = buildVfdPlayerExecutable(songs);
@@ -141,12 +141,12 @@ describe('QdfPlayerBuilder', () => {
 
     expect(row0).toContain('MZ-1500 SOUND IDE PLAYER');
     expect(row0).toContain('(STOPPED)');
-    expect(row2).toContain('TITLE: FUR ELISE');
+    expect(row2).toContain('TITLE: 02 CHORD AND BASS');
     expect(row2).toContain('BPM:');
     expect(row3).toContain('00:00');
     expect(row3).toContain('LOOP:ON');
     expect(row13).toContain('TRK:01/04');
-    expect(row15).toContain('> 01. FUR ELISE');
+    expect(row15).toContain('> 01. 02 CHORD AND BASS');
     expect(row24).toContain('SPC/CR:PLAY');
     expect(decodeVramRow(machine.ram, 5)).toContain('P1 --- ...........');
     // 選択中プレイリスト行 (Row 15) にハイライト属性 (0x71) が設定されていること
@@ -159,7 +159,7 @@ describe('QdfPlayerBuilder', () => {
     machine.runFrame();
     expect(decodeVramRow(machine.ram, 0)).toContain('(STOPPED)');
     expect(decodeVramRow(machine.ram, 13)).toContain('TRK:02/04');
-    expect(decodeVramRow(machine.ram, 16)).toContain('> 02. CANON IN D');
+    expect(decodeVramRow(machine.ram, 16)).toContain('> 02. STARLIGHT PATROL (PSG)');
 
     // [CR] キー (strobe 0, bit 0) で選択中の 2 曲目を再生開始すること
     machine.setKeyPressed(0, 0, true);
@@ -171,7 +171,7 @@ describe('QdfPlayerBuilder', () => {
     expect(decodeVramRow(machine.ram, 0)).toContain('(PLAYING)');
     expect(decodeVramRow(machine.ram, 13)).toContain('TRK:02/04');
 
-    // [1] キー (strobe 5, bit 7) で 1 曲目 (FUR ELISE) へジャンプして即再生し、P1 メーターが点灯すること
+    // [1] キー (strobe 5, bit 7) で 1 曲目へジャンプして即再生し、P1 メーターが点灯すること
     machine.setKeyPressed(5, 7, true);
     machine.runFrame();
     machine.setKeyPressed(5, 7, false);
@@ -179,7 +179,7 @@ describe('QdfPlayerBuilder', () => {
       machine.runFrame();
     }
     expect(decodeVramRow(machine.ram, 13)).toContain('TRK:01/04');
-    expect(decodeVramRow(machine.ram, 15)).toContain('> 01. FUR ELISE');
+    expect(decodeVramRow(machine.ram, 15)).toContain('> 01. 02 CHORD AND BASS');
     const row5 = decodeVramRow(machine.ram, 5);
     expect(row5).toMatch(/^P1 [A-G][#-]\d [#:.]+/);
     expect(row5).toContain('#');

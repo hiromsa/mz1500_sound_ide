@@ -1,0 +1,73 @@
+; ==============================================================================
+; 【用途別レシピ】実機標準構成 ループ BGM（DCSG 6ch + Noise + BEEP）
+; 【用途】拡張 FM ボードなしの実機 MZ-1500 でそのまま鳴るゲーム風 BGM
+;         そのまま「EXPORT PLAYER (.qdf)」で実機ディスクへ書き出せます。
+; 【構成】
+;   P1, P2: 主旋律ユニゾン＋デチューン / P3: ベース / P4, P5: コードアルペジオ
+;   P6: キック用補助 / N1: ドラム / B1: サビの補強パルス
+; ==============================================================================
+#TITLE "Starlight Patrol (PSG)"
+#COMPOSER "MZ-1500 Sound IDE"
+#OPM OFF
+#OCTAVE NORMAL
+
+; --- エンベロープ / スイープ定義 ---
+@VE1 = { 14, 15, 14, 13, |, 12, 11, >, 7, 3, 0 }   ; 主旋律用シンセリード
+@VE2 = { 13, 10, 7, 4, 2, 0 }                       ; アルペジオ用プラック
+@VE3 = { 15, 14, 11, 8, 5, 3, 1, 0 }                ; ベース／キック用
+@VE4 = { 15, 12, 8, 5, 2, 0 }                       ; スネア用
+@VE5 = { 10, 4, 1, 0 }                              ; ハイハット用
+
+@PE1 = { 0x10, 2, 4, 2, |, 0, -2, -4, -2 }
+@PS1 = { 0, -45, -100, -165 }
+
+t142
+
+; --- P1 (左): メインリード ---
+P1 L l8 q7 @VE1 @PE1 D0
+P1 [ o5 e4 g a4. > c < b  g4 e d4. r4
+P1   o5 f4 a g4. e d  e2. r4 ]2
+P1 [ o5 a4 > c < b4. g a  > c4 < b g4. e4
+P1   o5 f4 g a4. b4  > c2. r4 ]2
+
+; --- P2 (左): メインリード 1オクターブ下ハモリ ---
+P2 L l8 q7 @VE1 D-2
+P2 [ o4 g4 b > c4. e d  < b4 g f4. r4
+P2   o4 a4 > c < b4. g f  g2. r4 ]2
+P2 [ o5 c4 e d4. < b > c  e4 d < b4. g4
+P2   o4 a4 b > c4. d4  e2. r4 ]2
+
+; --- P4 (右) & P5 (右): ステレオ・アルペジオ伴奏 ---
+P4 L l16 q8 @VE2
+P4 [ o4 a > c e a e c < a > c < g b > d g d < b g b
+P4   o4 f a > c f c < a f a e g b > e < b g e g ]4
+P4 [ o4 f a > c f c < a f a g b > d g d < b g b
+P4   o4 d f a > d < a f d f c e g > c < g e c e ]4
+
+P5 L l16 q8 @VE2
+P5 [ r1  r1 ]4
+P5 [ o5 c e a > c < a e c e < b > d g b g d < b > d
+P5   o4 a > c f a f c < a > c < g > c e g e c < g > c ]4
+
+; --- P3 (左): 8ビート・ランニングベース ---
+P3 L l8 q7 @VE3
+P3 [ o3 a a > a < a g g > g < g  f f > f < f e e > e < e ]4
+P3 [ o3 f f > f < f g g > g < g  d d > d < d c g e c ]4
+
+; --- P6 (右): キック補強 ---
+P6 L l8 q6 @VE3 @PS1
+P6 [ o3 c r r c r r c r  c r c r c r c r ]4
+P6 [ o3 c r r c r r c r  c r c r c8 c8 c4 ]4
+
+; --- N1 (左): ドラム（スネア＋ハイハット） ---
+N1 L o4 l8 q8 @WN1
+N1 [ @VE5 g @VE5 g @VE4 e @VE5 g @VE5 g @VE5 g @VE4 e @VE5 g
+N1   @VE5 g @VE5 g @VE4 e @VE5 g @VE5 g @VE4 e16 e16 @VE4 e @VE5 g ]4
+N1 [ @VE5 g @VE5 g @VE4 e @VE5 g @VE5 g @VE5 g @VE4 e @VE5 g
+N1   @VE5 g @VE5 g @VE4 e @VE5 g @VE4 e16 e16 @VE4 e @VE4 e @VE4 e ]4
+
+; --- B1: サビで入る BEEP オクターブ補強 ---
+B1 L l8 q5
+B1 [ r1  r1 ]4
+B1 [ o6 a4 > c < b4. g a  > c4 < b g4. e4
+B1   o6 f4 g a4. b4  > c2. r4 ]2

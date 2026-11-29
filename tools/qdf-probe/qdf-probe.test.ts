@@ -19,7 +19,7 @@ describe('qdf-probe', () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const repoRoot = resolve(here, '..', '..');
     const source = readFileSync(
-      join(repoRoot, 'samples', 'mml_reference', 'psg', 'psg_octave_transpose.mml'),
+      join(repoRoot, 'samples', '04_techniques', '03_octave_reverse_and_transpose.mml'),
       'utf8',
     );
 

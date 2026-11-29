@@ -12,7 +12,6 @@ import { MmlCompiler } from '../MmlCompiler';
 const samplesDir = join(
   fileURLToPath(new URL('../../../../', import.meta.url)),
   'samples',
-  'mml_reference',
 );
 
 function collectMmlFiles(dir: string): string[] {
