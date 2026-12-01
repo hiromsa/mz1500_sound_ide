@@ -6,6 +6,7 @@ import {
   ClipboardPaste,
   AudioWaveform,
   FileAudio,
+  Library,
   SlidersHorizontal
 } from 'lucide-react';
 
@@ -28,12 +29,16 @@ import { virtualSynth } from '../utils/virtualSynth';
 import { MmlLiveDock } from './MmlLiveDock';
 import {
   BASE_FM_PRESET_TONES,
+  BUNDLED_RELEASED_WORKBENCH_PRESETS,
   FM_PRESET_TONES as PRESET_TONES,
-  getEffectiveFmPresetTones,
 } from '../core/fm/FmPresets';
-import type { GmWorkbenchItem } from '../core/fm/GmWorkbench';
+import {
+  applyPresetToEditorTone,
+  type ReleasedFmPresetEntry,
+} from '../core/fm/GmWorkbench';
 import { WavToneImportModal } from './fm/WavToneImportModal';
 import { GmPresetWorkbenchModal } from './fm/GmPresetWorkbenchModal';
+import { FmPresetPickerModal } from './fm/FmPresetPickerModal';
 
 // YM2151 (OPM) アルゴリズムにおけるキャリア判定・変調関係・FM接続マトリクスは
 // src/core/fm/FmTone.ts (UI 非依存の純粋ロジック) に実装し再エクスポート済み。
@@ -1125,7 +1130,10 @@ export function FmToneEditor({
     externalTone ? externalTone.tone : { ...PRESET_TONES[0], name: '' }
   );
   const [isWorkbenchOpen, setIsWorkbenchOpen] = useState(false);
-  const [workbenchOverrideItems, setWorkbenchOverrideItems] = useState<GmWorkbenchItem[] | undefined>(undefined);
+  const [isPresetPickerOpen, setIsPresetPickerOpen] = useState(false);
+  const [releasedPresets, setReleasedPresets] = useState<ReleasedFmPresetEntry[]>(() => [
+    ...BUNDLED_RELEASED_WORKBENCH_PRESETS,
+  ]);
 
   const lastExternalVersionRef = useRef<number | null>(externalTone?.version ?? null);
   const skipNextNotifyRef = useRef(Boolean(externalTone));
@@ -1143,11 +1151,12 @@ export function FmToneEditor({
     }
   }, [externalTone]);
 
-  const publishedGmPresets = useMemo(
-    () =>
-      getEffectiveFmPresetTones(workbenchOverrideItems).slice(BASE_FM_PRESET_TONES.length),
-    [workbenchOverrideItems]
-  );
+  const knownPresetNames = useMemo(() => {
+    const names = new Set<string>();
+    for (const p of BASE_FM_PRESET_TONES) names.add(p.name);
+    for (const r of releasedPresets) names.add(r.tone.name);
+    return names;
+  }, [releasedPresets]);
 
   // 音色データ変更時に外部通知 (onChangeToneData 参照変化での無限ループを防止)
   useEffect(() => {
@@ -1272,10 +1281,9 @@ export function FmToneEditor({
     setToneData(prev => ({ ...prev, fb }));
   };
 
-  // プリセット適用 (NAME は現在値を保持: プリセットはあくまで参考値としてのみ使用する)
+  // プリセット適用 (現在編集中の @ID は常に維持し、パラメータのみをエディタへ反映する)
   const handleApplyPreset = (preset: FmToneData) => {
-    const cloned = JSON.parse(JSON.stringify(preset)) as FmToneData;
-    setToneData({ ...cloned, name: toneData.name });
+    setToneData((prev) => applyPresetToEditorTone(prev, preset, knownPresetNames));
   };
 
   // 各パラメータの有効範囲定義 (クランプ用)
@@ -1524,10 +1532,10 @@ export function FmToneEditor({
               <button
                 onClick={() => setIsWorkbenchOpen(true)}
                 className="h-6 px-2.5 rounded bg-indigo-950/60 hover:bg-indigo-900/70 text-indigo-300 border border-indigo-500/40 hover:border-indigo-400 font-medium transition-colors flex items-center gap-1 text-[11px] cursor-pointer"
-                title="GM 128 + パーカッション 61 音色の自動取り込み・聞き比べ調整・プリセット管理工房を開く"
+                title="複数 WAV 音源の比較試聴・評価・リリースマーク管理工房を開く"
               >
                 <SlidersHorizontal className="w-3 h-3" />
-                <span>GMプリセット工房</span>
+                <span>プリセット工房</span>
               </button>
             )}
 
@@ -1564,38 +1572,50 @@ export function FmToneEditor({
           </div>
         </div>
 
-        {/* 2行目: プリセット選択 (左詰め・非トグル選択のアクションボタン) */}
+        {/* 2行目: プリセット選択 (エディタ反映専用 / 開発者リリース済み + 基本12音色) */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="text-zinc-500 text-[10px] font-medium shrink-0">プリセット:</span>
+            <button
+              onClick={() => setIsPresetPickerOpen(true)}
+              className="h-6 px-2.5 rounded bg-cyan-950/60 hover:bg-cyan-900/70 text-cyan-200 border border-cyan-500/50 hover:border-cyan-400 text-[11px] font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+              title="リリース済みプリセットおよび基本プリセットを試聴して編集中スロットへ反映 (@IDは維持)"
+            >
+              <Library className="w-3 h-3" />
+              <span>プリセットから選ぶ...</span>
+              <span className="text-[10px] px-1.5 py-0.2 rounded bg-cyan-900/80 text-cyan-200 font-mono">
+                {releasedPresets.length > 0
+                  ? `確定${releasedPresets.length} + 基本${BASE_FM_PRESET_TONES.length}`
+                  : `基本${BASE_FM_PRESET_TONES.length}`}
+              </span>
+            </button>
             <div className="flex flex-wrap items-center gap-1">
               {BASE_FM_PRESET_TONES.map(p => (
                 <button
                   key={p.id}
                   onClick={() => handleApplyPreset(p)}
                   className="h-5 px-2 rounded bg-zinc-900/80 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-white/[0.06] transition-colors text-[10px] font-medium cursor-pointer"
-                  title={`${p.name} (ALG ${p.alg})`}
+                  title={`${p.name} (ALG ${p.alg}) を @${toneData.id} へ反映`}
                 >
                   {p.name}
                 </button>
               ))}
-              {publishedGmPresets.length > 0 && (
+              {releasedPresets.length > 0 && (
                 <select
                   value=""
                   onChange={(e) => {
-                    const id = Number(e.target.value);
-                    const found = publishedGmPresets.find((p) => p.id === id);
-                    if (found) handleApplyPreset(found);
+                    const found = releasedPresets.find((r) => r.uid === e.target.value);
+                    if (found) handleApplyPreset(found.tone);
                   }}
                   className="h-5 px-2 rounded bg-emerald-950/60 hover:bg-emerald-900/70 text-emerald-300 border border-emerald-500/40 text-[10px] font-medium cursor-pointer"
-                  title="作業済み＆プリセットONの確定GMプリセットを選択"
+                  title="プリセット工房でリリースマークを付けた音色を選択してエディタへ反映"
                 >
                   <option value="" disabled>
-                    + GM確定 ({publishedGmPresets.length})
+                    ★ リリース済 ({releasedPresets.length})
                   </option>
-                  {publishedGmPresets.map((p) => (
-                    <option key={p.id} value={p.id} className="bg-zinc-900 text-zinc-200">
-                      {p.name} (ALG {p.alg})
+                  {releasedPresets.map((r) => (
+                    <option key={r.uid} value={r.uid} className="bg-zinc-900 text-zinc-200">
+                      {r.tone.name} [{r.sourceLabel}] (ALG {r.tone.alg})
                     </option>
                   ))}
                 </select>
@@ -1778,15 +1798,22 @@ export function FmToneEditor({
             />
           )}
 
+          {isPresetPickerOpen && (
+            <FmPresetPickerModal
+              targetToneId={toneData.id}
+              testMidiNote={testMidiNote ?? 60}
+              releasedPresets={releasedPresets}
+              onApplyPreset={handleApplyPreset}
+              onClose={() => setIsPresetPickerOpen(false)}
+            />
+          )}
+
           {isWorkbenchOpen && (
             <GmPresetWorkbenchModal
               onClose={() => setIsWorkbenchOpen(false)}
-              onCatalogUpdated={(nextItems) => setWorkbenchOverrideItems(nextItems)}
+              onReleasedPresetsUpdated={(nextPresets) => setReleasedPresets(nextPresets)}
               onLoadToEditor={(nextTone) => {
-                setToneData((prev) => ({
-                  ...nextTone,
-                  id: prev.id,
-                }));
+                handleApplyPreset(nextTone);
               }}
             />
           )}

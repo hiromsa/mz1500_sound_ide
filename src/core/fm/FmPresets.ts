@@ -1,11 +1,19 @@
 /**
  * FM TONE EDITOR 用プリセット音色定義集。
- * 既存の標準 4 音色に加え、OPM 評価・比較用の代表的なフリー音色
- * (tetorica-fm2612 / BSD-3-Clause 由来の音色を含む) を収録する。
+ * 既存の標準 12 音色に加え、プリセット工房で開発者がリリースマークを付けた音色
+ * (`releasedFmPresets.json`) のみをユーザー向けプリセットとして公開する。
  */
 import type { FmToneData, OperatorParams } from './FmTone';
-import { getPublishedWorkbenchPresets, type GmWorkbenchCatalog, type GmWorkbenchItem } from './GmWorkbench';
+import {
+  cloneFmToneData,
+  getPublishedWorkbenchPresets,
+  type GmWorkbenchCatalog,
+  type GmWorkbenchItem,
+  type ReleasedFmPresetCatalog,
+  type ReleasedFmPresetEntry,
+} from './GmWorkbench';
 import gmWorkbenchCatalogJson from './gmWorkbenchCatalog.json';
+import releasedFmPresetsJson from './releasedFmPresets.json';
 
 function op(
   ar: number,
@@ -173,12 +181,24 @@ export const BASE_FM_PRESET_TONES: FmToneData[] = [
 
 const catalogItems = (gmWorkbenchCatalogJson as GmWorkbenchCatalog).items ?? [];
 
+/** 開発者がリリースマークを付けた本番用プリセット一覧 */
+export const BUNDLED_RELEASED_WORKBENCH_PRESETS: readonly ReleasedFmPresetEntry[] =
+  (releasedFmPresetsJson as ReleasedFmPresetCatalog).presets ?? [];
+
 /**
- * 標準プリセット + ワークベンチで「作業済み (done) かつ プリセットON」にした音色を返す。
+ * 標準プリセット + プリセット工房でリリースマークを付けた音色を返す。
  */
 export function getEffectiveFmPresetTones(overrideItems?: readonly GmWorkbenchItem[]): FmToneData[] {
-  const sourceItems = overrideItems ?? catalogItems;
-  return [...BASE_FM_PRESET_TONES, ...getPublishedWorkbenchPresets(sourceItems)];
+  if (overrideItems !== undefined) {
+    return [...BASE_FM_PRESET_TONES, ...getPublishedWorkbenchPresets(overrideItems)];
+  }
+  if (BUNDLED_RELEASED_WORKBENCH_PRESETS.length > 0) {
+    const releasedTones = BUNDLED_RELEASED_WORKBENCH_PRESETS.map((entry, idx) =>
+      cloneFmToneData(entry.tone, { id: 100 + idx }),
+    );
+    return [...BASE_FM_PRESET_TONES, ...releasedTones];
+  }
+  return [...BASE_FM_PRESET_TONES, ...getPublishedWorkbenchPresets(catalogItems)];
 }
 
 export const FM_PRESET_TONES: FmToneData[] = getEffectiveFmPresetTones();
