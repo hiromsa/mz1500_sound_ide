@@ -62,6 +62,19 @@ describe('loadVolEnvDefinition', () => {
     const loaded = loadVolEnvDefinition(content, 1);
     expect(loaded?.data).toEqual([15, 0, 8]);
   });
+
+  it('繰り返し記法 (0x8 / 15x3 / 10×2) を展開しループ・リリース位置も正しく計算する', () => {
+    const content = '@VE1 = {0x8, 13,14,15,14,13,|,12,>,7,6,5,4,3,2,1}\n';
+    const loaded = loadVolEnvDefinition(content, 1);
+    expect(loaded).not.toBeNull();
+    expect(loaded?.data).toEqual([
+      0, 0, 0, 0, 0, 0, 0, 0,
+      13, 14, 15, 14, 13, 12,
+      7, 6, 5, 4, 3, 2, 1,
+    ]);
+    expect(loaded?.loopPoint).toBe(13);
+    expect(loaded?.releasePoint).toBe(14);
+  });
 });
 
 describe('loadPitchEnvDefinition', () => {
@@ -70,6 +83,23 @@ describe('loadPitchEnvDefinition', () => {
     const loaded = loadPitchEnvDefinition(content, 1);
     expect(loaded?.data).toEqual([0, 3, 6, -8, -6]);
     expect(loaded?.loopPoint).toBe(0);
+  });
+
+  it('/* NAME: ... */ 付き複数行かつ 0x8 繰り返しを含む定義を読み込める', () => {
+    const content = [
+      '@PE1 = {',
+      '  /* NAME: UNNAMED */',
+      '  0x8, |, 1, 2, 3, 2, 1, 0, -1, -2, -3, -2, -1, 0, 1',
+      '}',
+    ].join('\n');
+    const loaded = loadPitchEnvDefinition(content, 1);
+    expect(loaded).not.toBeNull();
+    expect(loaded?.name).toBe('UNNAMED');
+    expect(loaded?.data).toEqual([
+      0, 0, 0, 0, 0, 0, 0, 0,
+      1, 2, 3, 2, 1, 0, -1, -2, -3, -2, -1, 0, 1,
+    ]);
+    expect(loaded?.loopPoint).toBe(8);
   });
 
   it('定義されていない ID は null を返す', () => {
@@ -243,6 +273,12 @@ describe('loadPitchSweepDefinition', () => {
     expect(loaded).not.toBeNull();
     expect(loaded?.data).toEqual([0, 5, 10, 15]);
     expect(loaded?.loopPoint).toBe(2);
+  });
+
+  it('繰り返し記法 (0x4 / -10×3) を含むピッチスイープ定義を読み込む', () => {
+    const content = '@PS3 = { 0x4, -10×3 }\n';
+    const loaded = loadPitchSweepDefinition(content, 3);
+    expect(loaded?.data).toEqual([0, 0, 0, 0, -10, -10, -10]);
   });
 
   it('存在しない ID は null を返す', () => {

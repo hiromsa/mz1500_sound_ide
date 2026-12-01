@@ -6,8 +6,8 @@
 ---
 
 ## 1. 現在のステータス概要
-- **バージョン**: `v0.0.1-beta.157+0a1c682`（コミット通番＋短縮ハッシュ ハイブリッド方式）
-- **テスト通過状況**: 全 53 テストファイル / 707 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
+- **バージョン**: `v0.0.1-beta.158+9c48a91`（コミット通番＋短縮ハッシュ ハイブリッド方式）
+- **テスト通過状況**: 全 53 テストファイル / 710 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
 - **型検査状況**: エラー 0 件（`npx tsc -b`）
 - **主要機能の稼働状況**:
   - Web ネイティブ MML コンパイラ（9ch / 17ch / ワークトラック W1〜W99 対応）
@@ -63,6 +63,14 @@
 ---
 
 ## 3. 直近の完了作業（最新）
+
+- **fix(ui): エンベロープ定義ローダー (`mmlDefinitionLoader.ts`) で `0x8` 等の繰り返し記法を展開対応 (`src/utils/mmlDefinitionLoader.ts`, `src/utils/__tests__/mmlDefinitionLoader.test.ts`)** (2026-11-29):
+  - **背景・ユーザー報告**: `@VE1 = {0x8, 13,...}` や `@PE1 = { /* NAME: UNNAMED */ 0x8, |, 1, ... }` のようにコンパイラ対応済みの `値x回数` 記法を含む定義行へキャレット移動した際、`0x8` がエディタ（`VOL ENV` / `PITCH ENV` / `P-SW`）へ反映されず、後続マーカーの位置もずれていた。
+  - **対応内容**:
+    1. `expandEnvelopeElementToken()` を新設し、`MmlCompilerMacros` と同一の `値x回数` / `値×回数` 記法（`^([+-]?\d+)(?:[x×](\d+))?$`、上限 1024 ガード付き）を指定回数分の数値列へ展開するよう対応。
+    2. `loadVolEnvDefinition` および共通化した `loadBipolarEnvelopeDefinition`（`loadPitchEnvDefinition` / `loadPitchSweepDefinition`）へ適用し、`|` / `>` マーカー位置も展開後のインデックスと一致するよう修正。
+    3. `mmlDefinitionLoader.test.ts` に `@VE` / `@PE` / `@PS` 各 `0x8` / `×` 記法のテスト 3 件を追加。
+  - **検証**: `npx tsc -b` エラー 0 / `npm run lint` 警告 0 / `npm test` 全 53 ファイル・710 件合格 (+3, 1 skip) / `npm run build` 成功。
 
 - **feat(docs): 初心者向けに用途別・音源別（BEEP / DCSG / FM）のサンプル MML 一式を刷新 (`samples/**`, `src/data/__tests__/sampleMmlSongs.test.ts`, `src/core/mml/__tests__/MmlSamplesCompile.test.ts`, `src/core/export/__tests__/QdfPlayerBuilder.test.ts`, `tools/qdf-probe/*.test.ts`, `docs/specification/ui.md`)** (2026-11-29):
   - **背景・ユーザー要望**: 旧サンプル MML（`classics/`・`mml_reference/`）をすべて廃止し、初心者が「用途別」および「音源別（BEEP / DCSG / FM）」で MML の使い方を直感的に学べる構成へ刷新する。

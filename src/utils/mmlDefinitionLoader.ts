@@ -102,9 +102,29 @@ function splitDefinitionTokens(body: string): string[] {
     });
 }
 
+/** エンベロープ要素の繰り返し記法 (`値` または `値x回数` / `値×回数`)。MmlCompilerMacros 準拠。 */
+const ENVELOPE_ELEMENT_REGEX = /^([+-]?\d+)(?:[x×](\d+))?$/i;
+
+/** 誤入力によるブラウザハングを防ぐための 1 要素あたり最大繰り返し回数。 */
+const MAX_REPEAT_COUNT = 1024;
+
 /** トークンが整数 (符号可) かどうか判定する。 */
 function isIntegerToken(token: string): boolean {
   return /^[+-]?\d+$/.test(token);
+}
+
+/**
+ * エンベロープ要素トークンを数値配列へ展開する (`0x8` → 0 を 8 回)。
+ * 該当しないトークンは null を返す。
+ */
+function expandEnvelopeElementToken(token: string, clampRange?: readonly [number, number]): number[] | null {
+  const match = ENVELOPE_ELEMENT_REGEX.exec(token);
+  if (match === null) return null;
+
+  const rawValue = parseInt(match[1], 10);
+  const value = clampRange ? clamp(rawValue, clampRange[0], clampRange[1]) : rawValue;
+  const repeat = match[2] !== undefined ? Math.min(MAX_REPEAT_COUNT, parseInt(match[2], 10)) : 1;
+  return new Array<number>(repeat).fill(value);
 }
 
 /** 本文から数値トークンを順序を保って抽出する (マーカーやコメントは無視)。 */
@@ -208,8 +228,9 @@ export function loadVolEnvDefinition(content: string, id: number): VolEnvDefinit
       continue;
     }
 
-    if (isIntegerToken(token)) {
-      data.push(clamp(parseInt(token, 10), 0, 15));
+    const values = expandEnvelopeElementToken(token, [0, 15]);
+    if (values !== null) {
+      data.push(...values);
     }
   }
 
@@ -218,8 +239,37 @@ export function loadVolEnvDefinition(content: string, id: number): VolEnvDefinit
 }
 
 // ──────────────────────────────────────────────
-// PITCH ENV (@PEN / @EPN = { ... })
+// PITCH ENV (@PEN / @EPN = { ... }) & PITCH SWEEP (@PSN = { ... })
 // ──────────────────────────────────────────────
+
+/** 双極性エンベロープ定義 (@PE / @PS) の共通ローダー。 */
+function loadBipolarEnvelopeDefinition(
+  content: string,
+  kind: 'pitchEnv' | 'pitchSweep',
+  id: number,
+): PitchEnvDefinition | null {
+  const body = extractDefinitionBody(content, kind, id);
+  if (body === null) return null;
+
+  const name = extractDefinitionName(body);
+  const data: number[] = [];
+  let loopPoint = -1;
+
+  for (const token of splitDefinitionTokens(body)) {
+    if (token === '|') {
+      if (loopPoint < 0) loopPoint = data.length;
+      continue;
+    }
+
+    const values = expandEnvelopeElementToken(token);
+    if (values !== null) {
+      data.push(...values);
+    }
+  }
+
+  if (data.length === 0) return null;
+  return { name, data, loopPoint };
+}
 
 /**
  * MML 全文から指定 ID のピッチエンベロープ定義を読み込む。
@@ -227,67 +277,18 @@ export function loadVolEnvDefinition(content: string, id: number): VolEnvDefinit
  * (ピッチレンジ ±N は MML 定義に含まれないためロード対象外)
  */
 export function loadPitchEnvDefinition(content: string, id: number): PitchEnvDefinition | null {
-  const body = extractDefinitionBody(content, 'pitchEnv', id);
-  if (body === null) return null;
-
-  const name = extractDefinitionName(body);
-  const data: number[] = [];
-  let loopPoint = -1;
-
-  for (const token of splitDefinitionTokens(body)) {
-    if (token === '|') {
-      if (loopPoint < 0) loopPoint = data.length;
-      continue;
-    }
-
-    if (isIntegerToken(token)) {
-      data.push(parseInt(token, 10));
-    }
-  }
-
-  if (data.length === 0) return null;
-  return { name, data, loopPoint };
+  return loadBipolarEnvelopeDefinition(content, 'pitchEnv', id);
 }
-
-// ──────────────────────────────────────────────
-// PITCH SWEEP (@PSN = { ... })
-// ──────────────────────────────────────────────
 
 /** PITCH SWEEP (@PSN = { ... }) 定義をエディタのデータ形状へロードした結果 */
-export interface PitchSweepDefinition {
-  /** 定義名 (MMLコメント &#47;* NAME: xxx *&#47; から抽出、未指定時は undefined) */
-  name?: string;
-  /** 各フレームのピッチ変調値 */
-  data: number[];
-  /** ループ開始ステップ (-1 = ループなし) */
-  loopPoint: number;
-}
+export type PitchSweepDefinition = PitchEnvDefinition;
 
 /**
  * MML 全文から指定 ID のピッチスイープ定義を読み込む。
  * 定義が存在しない・有効な要素が 1 つも無い場合は null を返す。
  */
 export function loadPitchSweepDefinition(content: string, id: number): PitchSweepDefinition | null {
-  const body = extractDefinitionBody(content, 'pitchSweep', id);
-  if (body === null) return null;
-
-  const name = extractDefinitionName(body);
-  const data: number[] = [];
-  let loopPoint = -1;
-
-  for (const token of splitDefinitionTokens(body)) {
-    if (token === '|') {
-      if (loopPoint < 0) loopPoint = data.length;
-      continue;
-    }
-
-    if (isIntegerToken(token)) {
-      data.push(parseInt(token, 10));
-    }
-  }
-
-  if (data.length === 0) return null;
-  return { name, data, loopPoint };
+  return loadBipolarEnvelopeDefinition(content, 'pitchSweep', id);
 }
 
 // ──────────────────────────────────────────────
