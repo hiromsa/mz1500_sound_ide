@@ -96,6 +96,8 @@ export const MANUAL_SHORTCUTS: readonly ManualShortcutItem[] = [
   { keys: 'Shift + クリック (ENVグラフ)', action: '直線描画', detail: 'エンベロープエディタで前回編集したステップからクリック位置まで直線で結びます。' },
   { keys: 'ホイール / Ctrl + ホイール', action: '値微調整 / 拡大縮小', detail: 'エンベロープグラフ上でホイールすると ±1 微調整、Ctrl+ホイールでタイムライン拡大縮小。' },
   { keys: 'Space + ドラッグ (ENVグラフ)', action: '横スクロール', detail: '長いエンベロープ編集時に左右へキャンバスを移動します。' },
+  { keys: 'Shift + Alt + F / 右クリック', action: 'MMLフォーマット', detail: '選択範囲またはMML全体の空白・インデント・FM音色の列揃えを自動整形します。' },
+  { keys: 'Ctrl + / / 右クリック', action: 'コメントアウト / 解除', detail: '選択範囲または現在行に `; ` コメントを付与・解除します。' },
   { keys: 'Ctrl + S', action: 'ファイル保存', detail: '編集中の MML ファイルを保存します（ローカルフォルダ連携時はディスクへ書き込み）。' },
 ];
 

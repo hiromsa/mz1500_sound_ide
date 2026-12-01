@@ -25,7 +25,11 @@ import {
   Square,
   Code2,
   Zap,
-  MessageSquareText
+  MessageSquareText,
+  AlignLeft,
+  WrapText,
+  MessageSquarePlus,
+  MessageSquareOff
 } from 'lucide-react';
 import Editor, { type Monaco } from '@monaco-editor/react';
 import type { editor } from 'monaco-editor';
@@ -50,6 +54,13 @@ import {
 import { MmlContextMenu, type MmlContextMenuEntry } from './MmlContextMenu';
 import type { FmToneData } from '../core/fm/FmTone';
 import { setupMmlLanguage, MML_LANGUAGE_ID, MML_THEME_NAME } from '../utils/mmlLanguage';
+import {
+  applyMmlLineCommentToLines,
+  formatMmlDocument,
+  formatMmlSelectionLines,
+  resolveTargetLineRange,
+  type CommentActionMode,
+} from '../utils/mmlFormatter';
 import { ConfirmDialog } from './components/ConfirmDialog';
 
 
@@ -621,6 +632,8 @@ export function MmlEditor({
   const mainPlayToggleRef = useRef(handleMainPlayToggle);
   const caretPlayToggleRef = useRef(handleCaretPlayToggle);
   const selectionPlayToggleRef = useRef(handleSelectionPlayToggle);
+  const formatDocumentRef = useRef<() => void>(() => {});
+  const toggleCommentRef = useRef<() => void>(() => {});
   useEffect(() => {
     mainPlayToggleRef.current = handleMainPlayToggle;
     caretPlayToggleRef.current = handleCaretPlayToggle;
@@ -665,6 +678,22 @@ export function MmlEditor({
       _monaco.KeyMod.CtrlCmd | _monaco.KeyMod.Shift | _monaco.KeyCode.Enter,
       () => {
         selectionPlayToggleRef.current();
+      },
+    );
+
+    // Shift + Alt + F で全体をフォーマット
+    editorInstance.addCommand(
+      _monaco.KeyMod.Shift | _monaco.KeyMod.Alt | _monaco.KeyCode.KeyF,
+      () => {
+        formatDocumentRef.current();
+      },
+    );
+
+    // Ctrl + / で選択範囲または現在行のコメントを切り替え
+    editorInstance.addCommand(
+      _monaco.KeyMod.CtrlCmd | _monaco.KeyCode.Slash,
+      () => {
+        toggleCommentRef.current();
       },
     );
 
@@ -853,6 +882,153 @@ export function MmlEditor({
     }
   }, []);
 
+  // プログラム由来の編集を NOTE PREVIEW から除外して Monaco モデルを書き換える共通ヘルパ
+  const executeSilentEdit = useCallback(
+    (sourceName: string, edit: editor.IIdentifiedSingleEditOperation) => {
+      const ed = monacoEditorRef.current;
+      if (!ed) return;
+      isMmlInsertEditRef.current = true;
+      try {
+        ed.executeEdits(sourceName, [edit]);
+        ed.pushUndoStop();
+      } finally {
+        isMmlInsertEditRef.current = false;
+      }
+    },
+    [],
+  );
+
+  // MML 全体をフォーマット
+  const handleFormatDocument = useCallback(() => {
+    const ed = monacoEditorRef.current;
+    const model = ed?.getModel();
+    if (!ed || !model) return;
+    ed.focus();
+
+    const currentSource = model.getValue();
+    const formatted = formatMmlDocument(currentSource);
+    if (formatted === currentSource) return;
+
+    const prevPos = ed.getPosition();
+    const prevScrollTop = ed.getScrollTop();
+    executeSilentEdit('mml-format-document', {
+      range: model.getFullModelRange(),
+      text: formatted,
+      forceMoveMarkers: false,
+    });
+
+    if (prevPos) {
+      const maxLine = model.getLineCount();
+      const targetLine = Math.min(prevPos.lineNumber, maxLine);
+      const targetCol = Math.min(prevPos.column, model.getLineMaxColumn(targetLine));
+      ed.setPosition({ lineNumber: targetLine, column: targetCol });
+    }
+    ed.setScrollTop(prevScrollTop);
+  }, [executeSilentEdit]);
+
+  // 選択範囲のみフォーマット
+  const handleFormatSelection = useCallback(() => {
+    const ed = monacoEditorRef.current;
+    const model = ed?.getModel();
+    const selection = ed?.getSelection();
+    if (!ed || !model || !selection || selection.isEmpty()) return;
+    ed.focus();
+
+    const target = resolveTargetLineRange(selection);
+    const allLines = model.getLinesContent();
+    const nextLines = formatMmlSelectionLines(allLines, target.startLine, target.endLine);
+    const originalCount = target.endLine - target.startLine + 1;
+    const newSliceCount = originalCount + (nextLines.length - allLines.length);
+    const replacementText = nextLines
+      .slice(target.startLine - 1, target.startLine - 1 + newSliceCount)
+      .join(model.getEOL());
+
+    const editRange = {
+      startLineNumber: target.startLine,
+      startColumn: 1,
+      endLineNumber: target.endLine,
+      endColumn: model.getLineMaxColumn(target.endLine),
+    };
+    if (replacementText === model.getValueInRange(editRange)) return;
+
+    const prevScrollTop = ed.getScrollTop();
+    executeSilentEdit('mml-format-selection', {
+      range: editRange,
+      text: replacementText,
+      forceMoveMarkers: false,
+    });
+
+    const formattedEndLine = Math.min(
+      model.getLineCount(),
+      target.startLine + Math.max(0, newSliceCount - 1),
+    );
+    ed.setSelection({
+      startLineNumber: target.startLine,
+      startColumn: 1,
+      endLineNumber: formattedEndLine,
+      endColumn: model.getLineMaxColumn(formattedEndLine),
+    });
+    ed.setScrollTop(prevScrollTop);
+  }, [executeSilentEdit]);
+
+  // 選択範囲またはカーソル行のコメントアウト / コメント解除 / トグル
+  const handleLineComment = useCallback(
+    (mode: CommentActionMode) => {
+      const ed = monacoEditorRef.current;
+      const model = ed?.getModel();
+      const selection = ed?.getSelection();
+      if (!ed || !model || !selection) return;
+      ed.focus();
+
+      const wasEmpty = selection.isEmpty();
+      const target = resolveTargetLineRange(selection);
+      const allLines = model.getLinesContent();
+      const nextLines = applyMmlLineCommentToLines(allLines, target.startLine, target.endLine, mode);
+      const replacementText = nextLines
+        .slice(target.startLine - 1, target.endLine)
+        .join(model.getEOL());
+
+      const editRange = {
+        startLineNumber: target.startLine,
+        startColumn: 1,
+        endLineNumber: target.endLine,
+        endColumn: model.getLineMaxColumn(target.endLine),
+      };
+      if (replacementText === model.getValueInRange(editRange)) return;
+
+      const prevPos = ed.getPosition();
+      const prevScrollTop = ed.getScrollTop();
+      executeSilentEdit(`mml-${mode}-comment`, {
+        range: editRange,
+        text: replacementText,
+        forceMoveMarkers: false,
+      });
+
+      if (wasEmpty && prevPos) {
+        const delta = nextLines[target.startLine - 1].length - allLines[target.startLine - 1].length;
+        const nextCol = Math.max(
+          1,
+          Math.min(prevPos.column + delta, model.getLineMaxColumn(target.startLine)),
+        );
+        ed.setPosition({ lineNumber: target.startLine, column: nextCol });
+      } else {
+        ed.setSelection({
+          startLineNumber: target.startLine,
+          startColumn: 1,
+          endLineNumber: target.endLine,
+          endColumn: model.getLineMaxColumn(target.endLine),
+        });
+      }
+      ed.setScrollTop(prevScrollTop);
+    },
+    [executeSilentEdit],
+  );
+
+  useEffect(() => {
+    formatDocumentRef.current = handleFormatDocument;
+    toggleCommentRef.current = () => handleLineComment('toggle');
+  }, [handleFormatDocument, handleLineComment]);
+
   // 右クリックコンテキストメニューの表示状態 (overlay 方式)
   const [contextMenu, setContextMenu] = useState<{
     x: number;
@@ -966,8 +1142,6 @@ export function MmlEditor({
           });
           break;
       }
-    }
-    if (entries.length > 0) {
       entries.push({ type: 'separator' });
     }
 
@@ -993,6 +1167,39 @@ export function MmlEditor({
         icon: ClipboardPaste,
         shortcut: 'Ctrl+V',
         onSelect: () => { void handlePaste(); },
+      },
+    );
+
+    entries.push({ type: 'separator' });
+
+    // コード整形・コメント操作
+    entries.push(
+      {
+        id: 'format-selection',
+        label: '選択範囲をフォーマット',
+        icon: AlignLeft,
+        disabled: !isSelectionActive,
+        onSelect: handleFormatSelection,
+      },
+      {
+        id: 'format-document',
+        label: '全体をフォーマット',
+        icon: WrapText,
+        shortcut: 'Shift+Alt+F',
+        onSelect: handleFormatDocument,
+      },
+      {
+        id: 'comment-out',
+        label: isSelectionActive ? '選択範囲をコメントアウト' : '現在行をコメントアウト',
+        icon: MessageSquarePlus,
+        shortcut: 'Ctrl+/',
+        onSelect: () => handleLineComment('comment'),
+      },
+      {
+        id: 'uncomment',
+        label: isSelectionActive ? '選択範囲をコメント解除' : '現在行をコメント解除',
+        icon: MessageSquareOff,
+        onSelect: () => handleLineComment('uncomment'),
       },
     );
 
@@ -1027,7 +1234,7 @@ export function MmlEditor({
     );
 
     setContextMenu({ x: e.clientX, y: e.clientY, entries });
-  }, [handleCut, handleCopy, handlePaste]);
+  }, [handleCut, handleCopy, handlePaste, handleFormatSelection, handleFormatDocument, handleLineComment]);
 
   const activeFile = files.find(f => f.id === activeFileId) || files[0];
 

@@ -46,7 +46,7 @@ interface MmlContextMenuProps {
 // ──────────────────────────────────────────────
 // レイアウト定数 (画面はみ出し補正用の概算値)
 // ──────────────────────────────────────────────
-const MENU_WIDTH = 300;
+const MENU_WIDTH = 310;
 const ITEM_HEIGHT = 32;
 const SEPARATOR_HEIGHT = 9;
 const MENU_PADDING_Y = 8;
@@ -96,7 +96,7 @@ export function MmlContextMenu({ x, y, entries, onClose }: MmlContextMenuProps) 
       ref={menuRef}
       role="menu"
       style={{ left: `${adjustedX}px`, top: `${adjustedY}px`, width: `${MENU_WIDTH}px` }}
-      className="fixed z-50 flex flex-col py-1 rounded-md bg-[#181a20] border border-white/10 shadow-2xl shadow-black/70 select-none overflow-hidden"
+      className="fixed z-50 flex flex-col py-1 max-h-[calc(100vh-16px)] overflow-y-auto rounded-md bg-[#181a20] border border-white/10 shadow-2xl shadow-black/70 select-none"
     >
       {entries.map((entry, index) =>
         isSeparator(entry) ? (
