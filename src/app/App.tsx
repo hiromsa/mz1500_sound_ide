@@ -10,7 +10,8 @@ import {
   Music2,
   Settings,
   Wand2,
-  Zap
+  Zap,
+  BookOpen
 } from 'lucide-react';
 import { MidiRouterModal } from '../view/MidiRouterModal';
 import { AboutModal } from '../view/AboutModal';
@@ -26,6 +27,7 @@ import { PitchEnvelopeEditor } from '../view/PitchEnvelopeEditor';
 import { PitchSweepEditor } from '../view/PitchSweepEditor';
 import { FmToneEditor } from '../view/FmToneEditor';
 import { MmlTransformPanel, type MmlTransformRequest } from '../view/MmlTransformPanel';
+import { HelpManualPanel } from '../view/HelpManualPanel';
 import { applyMmlTransform } from '../core/transform/mmlTransformEngine';
 import { MmlCompiler } from '../core/mml/MmlCompiler';
 import type { MmlDiagnostic } from '../core/mml/TrackId';
@@ -44,7 +46,7 @@ import type { MmlCaretContext } from '../utils/mmlCaretParser';
 import type { editor } from 'monaco-editor';
 import mz1500Logo from '../assets/mz1500logo.svg';
 
-type RightTab = 'track' | 'tone' | 'vol_envelope' | 'pitch_envelope' | 'pitch_sweep' | 'song_setup' | 'mml_tools' | 'settings';
+type RightTab = 'track' | 'tone' | 'vol_envelope' | 'pitch_envelope' | 'pitch_sweep' | 'song_setup' | 'mml_tools' | 'manual' | 'settings';
 
 /** マクロ定義種別と右ペインの対応タブのマッピング */
 const DEFINITION_KIND_TO_RIGHT_TAB: Record<MmlDefinitionKind, RightTab> = {
@@ -123,7 +125,7 @@ function App() {
   // バーチャルキーボードの発音コンテキスト判定:
   // - 左ペイン (MMLエディタ等) 選択中 / 右ペイン非表示 / 右ペインがエディタ以外のタブ → MMLキャレットコンテキスト
   // - 右ペインで FM TONE / VOL ENV / PITCH ENV / P-SW を選択中 → そのエディタのプレビューコンテキスト
-  const activeTabContext: ActiveTabContext = (focusedPane === 'mml' || !showRightPane || activeRightTab === 'track' || activeRightTab === 'song_setup' || activeRightTab === 'mml_tools' || activeRightTab === 'settings')
+  const activeTabContext: ActiveTabContext = (focusedPane === 'mml' || !showRightPane || activeRightTab === 'track' || activeRightTab === 'song_setup' || activeRightTab === 'mml_tools' || activeRightTab === 'manual' || activeRightTab === 'settings')
     ? 'mml'
     : (activeRightTab as ActiveTabContext);
 
@@ -1002,6 +1004,23 @@ function App() {
                 <span className="tracking-tight">一括変換</span>
               </button>
 
+              {/* タブ 7: マニュアル */}
+              <button
+                onClick={() => {
+                  setActiveRightTab('manual');
+                  setFocusedPane('rightPane');
+                }}
+                className={`px-2.5 text-xs font-mono font-medium focus:outline-none transition-colors border-b-2 flex items-center gap-1.5 select-none shrink-0 cursor-pointer ${
+                  activeRightTab === 'manual'
+                    ? 'bg-[#1E1E1E] text-zinc-100 border-[#00A8FF] font-semibold'
+                    : 'text-zinc-400 border-transparent hover:text-zinc-200 hover:bg-[#333333]'
+                }`}
+                title="使い方 & MML コマンドリファレンス"
+              >
+                <BookOpen className={`w-3.5 h-3.5 shrink-0 ${activeRightTab === 'manual' ? 'text-[#00A8FF]' : 'text-zinc-400'}`} />
+                <span className="tracking-tight">マニュアル</span>
+              </button>
+
               {/* タブ 7: 設定 (右端固定アイコンボタン) */}
               <button
                 onClick={() => {
@@ -1125,6 +1144,10 @@ function App() {
                   onOpenMidiRouter={() => setIsMidiRouterOpen(true)}
                   onRequestTransform={handleMmlTransform}
                 />
+              )}
+
+              {activeRightTab === 'manual' && (
+                <HelpManualPanel />
               )}
 
               {activeRightTab === 'settings' && (
