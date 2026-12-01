@@ -1157,21 +1157,21 @@ export function FileExplorer({
       <div className="h-9 px-3 bg-[#0b0c12] border-b border-white/[0.07] flex items-center justify-between shrink-0">
         <span className="text-[11px] font-semibold text-zinc-300 tracking-wider flex items-center gap-1.5">
           <Folder className="w-3.5 h-3.5 text-zinc-500 fill-zinc-500/20" />
-          EXPLORER
+          ファイル一覧
         </span>
         {/* 新規ファイル / 新規フォルダ アクション */}
         <div className="flex items-center gap-1">
           <button
             onClick={() => void handleCreateNewFile()}
             className="w-6 h-6 flex items-center justify-center rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-200 border border-white/10 transition-colors cursor-pointer shadow-xs"
-            title="New File (MML)"
+            title="新規 MML ファイルを作成"
           >
             <FilePlus className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => void handleCreateNewFolder()}
             className="w-6 h-6 flex items-center justify-center rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-200 border border-white/10 transition-colors cursor-pointer shadow-xs"
-            title="New Folder"
+            title="新規フォルダを作成"
           >
             <FolderPlus className="w-3.5 h-3.5" />
           </button>
@@ -1186,7 +1186,7 @@ export function FileExplorer({
           title="PCのローカルフォルダを選択してMMLプロジェクトを開く"
         >
           <FolderOpen className="w-3.5 h-3.5 text-zinc-400" />
-          <span>OPEN LOCAL FOLDER...</span>
+          <span>フォルダを開く...</span>
         </button>
         {/* フォールバック用 ディレクトリ選択 input (showDirectoryPicker非対応ブラウザ用) */}
         <input
@@ -1203,7 +1203,7 @@ export function FileExplorer({
             title="Standard MIDI File (.mid) をインポートしてMMLを生成"
           >
             <Music2 className="w-3.5 h-3.5 text-[#00A8FF]" />
-            <span>IMPORT MIDI (.mid)...</span>
+            <span>MIDI取込 (.mid)...</span>
           </button>
         )}
       </div>
@@ -1212,19 +1212,19 @@ export function FileExplorer({
       <div className="flex-1 overflow-y-auto py-2 flex flex-col gap-3">
         {/* セクション 1: LOCAL PROJECT */}
         <div>
-          <div className="px-3 py-1 text-[10px] font-medium text-zinc-500 tracking-wider flex items-center justify-between uppercase">
-            <span className="truncate max-w-[120px]" title={openedFolderName || 'Local Files'}>
-              {openedFolderName ? openedFolderName : 'Local Files'}
+          <div className="px-3 py-1 text-[10px] font-medium text-zinc-500 tracking-wider flex items-center justify-between">
+            <span className="truncate max-w-[120px]" title={openedFolderName || 'ローカルファイル'}>
+              {openedFolderName ? openedFolderName : 'ローカルファイル'}
             </span>
             <div className="flex items-center gap-1">
               <span className="text-[9px] px-1.5 py-0.2 bg-zinc-800 text-zinc-400 border border-white/10 rounded shrink-0">
-                {hasOpenedLocalFolder ? 'WORKSPACE' : 'EMPTY'}
+                {hasOpenedLocalFolder ? '作業中' : '未選択'}
               </span>
               {hasOpenedLocalFolder && (
                 <button
                   onClick={handleCloseLocalFolder}
                   className="p-0.5 hover:bg-zinc-800 text-zinc-500 hover:text-red-400 rounded transition-colors cursor-pointer"
-                  title="フォルダを閉じる (Unload Folder)"
+                  title="フォルダを閉じる"
                 >
                   <FolderX className="w-3 h-3" />
                 </button>
@@ -1236,9 +1236,9 @@ export function FileExplorer({
           ) : (
             <div className="px-4 py-6 text-center text-xs text-zinc-500 flex flex-col items-center justify-center gap-2 select-none border border-dashed border-white/5 rounded mx-2.5 my-1 bg-zinc-900/30">
               <Folder className="w-6 h-6 text-zinc-600 stroke-1" />
-              <span className="text-zinc-400 font-medium text-[11px]">No Folder Opened</span>
+              <span className="text-zinc-400 font-medium text-[11px]">フォルダ未選択</span>
               <span className="text-[10px] text-zinc-500 max-w-[170px] leading-relaxed">
-                Click &quot;OPEN LOCAL FOLDER...&quot; above to load your project.
+                上の「フォルダを開く...」からMMLプロジェクトを読み込めます。
               </span>
             </div>
           )}
@@ -1246,9 +1246,9 @@ export function FileExplorer({
 
         {/* セクション 2: SAMPLES (プリセットMML) */}
         <div className="border-t border-white/[0.06] pt-2">
-          <div className="px-3 py-1 text-[10px] font-medium text-zinc-500 tracking-wider flex items-center justify-between uppercase">
-            <span>Sample MML</span>
-            <span className="text-[9px] px-1.5 py-0.2 bg-zinc-800 text-zinc-500 border border-white/10 rounded">PRESET</span>
+          <div className="px-3 py-1 text-[10px] font-medium text-zinc-500 tracking-wider flex items-center justify-between">
+            <span>サンプル MML</span>
+            <span className="text-[9px] px-1.5 py-0.2 bg-zinc-800 text-zinc-500 border border-white/10 rounded">標準例</span>
           </div>
           {renderTree(samples, 0, true)}
         </div>

@@ -13,6 +13,11 @@ import {
 import { isIdDefined, loadPitchSweepDefinition } from '../utils/mmlDefinitionLoader';
 import { DefinitionIdInput } from './DefinitionIdInput';
 import { TestNoteButton } from './components/TestNoteButton';
+import {
+  EnvelopeLengthHandle,
+  EnvelopeMarkerLane,
+} from './components/EnvelopeTimelineControls';
+import { formatEnvelopeDuration } from '../utils/envelopeDuration';
 import { virtualSynth } from '../utils/virtualSynth';
 import { MmlLiveDock } from './MmlLiveDock';
 
@@ -21,12 +26,12 @@ const MAX_FRAMES = 128;
 // 選択可能ピッチレンジ定義 (PSGトーン周期レジスタ差分値: C4 Period=427基準で 1オクターブ上昇 ≒ +213, 2オクターブ上昇 ≒ +320)
 // コンポーネント内でのみ使用するため非 export (fast refresh 制約回避)
 const PITCH_RANGES = [
-  { value: 25, label: '±25 (Subtle)', desc: '微小ベンド・デチューン (C4基準で約1半音)' },
-  { value: 50, label: '±50 (Moderate)', desc: '中ベンド (C4基準で約2半音)' },
-  { value: 100, label: '±100 (Wide)', desc: 'ワイドベンド (C4基準で約半オクターブ)' },
-  { value: 200, label: '±200 (1 Octave / C4)', desc: '約1オクターブ (C4基準 +213)' },
-  { value: 400, label: '±400 (2 Octaves / C4)', desc: '約2オクターブ (C4基準 +320 / レーザー音)' },
-  { value: 800, label: '±800 (Extreme)', desc: '極大ピッチスイープ・ダイナミック効果音' },
+  { value: 25, label: '±25 (微小)', desc: '微小ベンド・デチューン (C4基準で約1半音)' },
+  { value: 50, label: '±50 (標準)', desc: '中ベンド (C4基準で約2半音)' },
+  { value: 100, label: '±100 (大きめ)', desc: 'ワイドベンド (C4基準で約半オクターブ)' },
+  { value: 200, label: '±200 (約1オクターブ)', desc: '約1オクターブ (C4基準 +213)' },
+  { value: 400, label: '±400 (約2オクターブ)', desc: '約2オクターブ (C4基準 +320 / レーザー音)' },
+  { value: 800, label: '±800 (極大)', desc: '極大ピッチスイープ・ダイナミック効果音' },
 ];
 
 export type SweepCurveType = 'linear' | 'easeIn' | 'easeOut' | 'sCurve';
@@ -46,7 +51,7 @@ interface SweepPreset {
 
 const PRESETS: Record<string, SweepPreset> = {
   laser_drop: {
-    name: 'LASER DROP',
+    name: 'レーザー下降',
     desc: '高音から急激に落ちるレーザー・効果音 (約2オクターブ急降下)',
     direction: 'down',
     delay: 0,
@@ -61,7 +66,7 @@ const PRESETS: Record<string, SweepPreset> = {
     loopPoint: -1,
   },
   fast_bend_up: {
-    name: 'FAST BEND UP',
+    name: '高速ベンド上昇',
     desc: '低音から素早く立ち上がるベンドアップ (約1オクターブ上昇)',
     direction: 'up',
     delay: 0,
@@ -76,7 +81,7 @@ const PRESETS: Record<string, SweepPreset> = {
     loopPoint: -1,
   },
   delayed_sweep: {
-    name: 'DELAYED SWEEP',
+    name: '遅れスイープ',
     desc: 'ストレート発音後にスイープ開始',
     direction: 'up',
     delay: 8,
@@ -91,7 +96,7 @@ const PRESETS: Record<string, SweepPreset> = {
     loopPoint: -1,
   },
   slow_dive: {
-    name: 'SLOW DIVE',
+    name: 'ゆっくり下降',
     desc: 'ゆっくり沈み込む重低音スイープ',
     direction: 'down',
     delay: 0,
@@ -106,7 +111,7 @@ const PRESETS: Record<string, SweepPreset> = {
     loopPoint: -1,
   },
   hyper_jump: {
-    name: 'HYPER JUMP',
+    name: '急上昇ジャンプ',
     desc: 'SF風の超急上昇スイープ (約2オクターブ以上急上昇)',
     direction: 'up',
     delay: 2,
@@ -344,6 +349,7 @@ export function PitchSweepEditor({
   const barsContainerRef = useRef<HTMLDivElement>(null);
   const isDraggingRef = useRef<boolean>(false);
   const lastDrawnPosRef = useRef<{ step: number; pitch: number } | null>(null);
+  const lastCommittedPosRef = useRef<{ step: number; pitch: number } | null>(null);
 
   // スペースキードラッグスクロール
   const [isSpacePressed, setIsSpacePressed] = useState<boolean>(false);
@@ -390,6 +396,8 @@ export function PitchSweepEditor({
       if (e.code === 'Space') {
         isSpacePressedRef.current = false;
         setIsSpacePressed(false);
+        isPanningRef.current = false;
+        setIsPanning(false);
       }
     };
 
@@ -488,30 +496,29 @@ export function PitchSweepEditor({
     setLoopPoint(p.loopPoint);
   };
 
-  // 座標からステップとピッチ値を算出
+  // 座標からステップとピッチ値を算出 (中央0の双極性マッピング)
   const calculateStepAndPitch = useCallback(
     (clientX: number, clientY: number): { step: number; pitch: number } | null => {
       const container = barsContainerRef.current;
       if (!container) return null;
 
       const rect = container.getBoundingClientRect();
-      const relX = clientX - rect.left;
-      const relY = clientY - rect.top;
+      const x = clientX - rect.left;
+      if (x < 0) return null;
 
-      if (relX < 0 || relX >= rect.width || relY < 0 || relY >= rect.height) {
-        return null;
-      }
-
-      const step = Math.floor(relX / columnPitch);
+      const step = Math.floor(x / columnPitch);
       if (step < 0 || step >= envData.length) return null;
 
-      const halfH = graphHeight / 2;
-      const normY = (halfH - relY) / halfH;
-      const pitch = Math.max(-pitchRange, Math.min(pitchRange, Math.round(normY * pitchRange)));
+      const padY = 4;
+      const innerHeight = Math.max(1, rect.height - padY * 2);
+      const y = clientY - (rect.top + padY);
+      const clampedY = Math.max(0, Math.min(innerHeight, y));
+      const bipolarRatio = 1 - 2 * (clampedY / innerHeight);
+      const pitch = Math.max(-pitchRange, Math.min(pitchRange, Math.round(bipolarRatio * pitchRange)));
 
       return { step, pitch };
     },
-    [columnPitch, envData.length, graphHeight, pitchRange],
+    [columnPitch, envData.length, pitchRange],
   );
 
   const setStepPitch = useCallback((step: number, pitch: number) => {
@@ -569,9 +576,20 @@ export function PitchSweepEditor({
     }
 
     isDraggingRef.current = true;
-    lastDrawnPosRef.current = pos;
     setHoveredPos(pos);
-    setStepPitch(pos.step, pos.pitch);
+
+    if (e.shiftKey && lastCommittedPosRef.current) {
+      applyPitchInterpolated(
+        lastCommittedPosRef.current.step,
+        lastCommittedPosRef.current.pitch,
+        pos.step,
+        pos.pitch,
+      );
+    } else {
+      setStepPitch(pos.step, pos.pitch);
+    }
+    lastDrawnPosRef.current = pos;
+    lastCommittedPosRef.current = pos;
   };
 
   const handleBarsPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -592,6 +610,7 @@ export function PitchSweepEditor({
         setStepPitch(pos.step, pos.pitch);
       }
       lastDrawnPosRef.current = pos;
+      lastCommittedPosRef.current = pos;
     }
   };
 
@@ -724,10 +743,10 @@ export function PitchSweepEditor({
         <div className="flex items-center gap-2.5">
           <TrendingUp className="w-4 h-4 text-[#00A8FF]" />
           <h2 className="text-xs font-semibold text-zinc-200 tracking-wide">
-            PITCH SWEEP EDITOR
+            ピッチスイープ エディタ (@PS)
           </h2>
           <span className="text-[10px] text-cyan-300 px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30 font-medium flex items-center gap-1">
-            <Zap className="w-2.5 h-2.5" /> P-SW
+            <Zap className="w-2.5 h-2.5" /> スイープ
           </span>
           <div className="flex items-center ml-2 border-l border-white/10 pl-2.5">
             <DefinitionIdInput
@@ -744,13 +763,13 @@ export function PitchSweepEditor({
           </div>
           {/* 名称 (NAME) 入力欄 */}
           <div className="flex items-center gap-1.5 ml-2 border-l border-white/10 pl-2.5">
-            <span className="text-[10px] text-zinc-500 font-medium shrink-0">NAME:</span>
+            <span className="text-[10px] text-zinc-500 font-medium shrink-0">名前:</span>
             <input
               type="text"
               value={envName}
               onChange={(e) => setEnvName(e.target.value)}
               className="h-6 w-32 px-2 text-xs bg-zinc-900 border border-white/10 rounded text-zinc-100 focus:border-[#00A8FF] focus:outline-none font-mono placeholder:text-zinc-600"
-              placeholder="Sweep Name"
+              placeholder="スイープ名"
               title="ピッチスイープ名 (MMLに /* NAME: ... */ として記録)"
             />
           </div>
@@ -764,7 +783,7 @@ export function PitchSweepEditor({
             onStop={stopAudio}
             midiNote={testMidiNote}
             onChangeNote={onChangeTestMidiNote}
-            title="Play preview tone with pitch sweep"
+            title="ピッチスイープを試聴"
           />
           {onApplyToMml && (
             <button
@@ -782,7 +801,7 @@ export function PitchSweepEditor({
         {/* プリセット選択 & ループ情報 */}
         <div className="flex flex-wrap items-center justify-between gap-2 w-full pt-2 border-t border-white/[0.06]">
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-zinc-500 text-[10px] font-medium shrink-0">PRESET:</span>
+            <span className="text-zinc-500 text-[10px] font-medium shrink-0">プリセット:</span>
             <div className="flex flex-wrap gap-1">
               {Object.entries(PRESETS).map(([key, p]) => (
                 <button
@@ -799,36 +818,36 @@ export function PitchSweepEditor({
 
           <div className="flex items-center gap-3 text-xs ml-auto">
             <div className="flex items-center gap-1.5">
-              <span className="text-zinc-500 font-medium text-[10px]">| LOOP:</span>
+              <span className="text-zinc-500 font-medium text-[10px]">| ループ:</span>
               {loopPoint >= 0 ? (
                 <span className="px-2 h-5 rounded bg-cyan-950/40 text-cyan-300 border border-cyan-500/40 font-medium flex items-center gap-1 text-[10px]">
-                  STEP {loopPoint}
+                  位置 {loopPoint}
                   <button 
                     onClick={() => setLoopPoint(-1)} 
                     className="hover:text-red-400 text-zinc-400 p-0.5 rounded cursor-pointer" 
-                    title="Clear Loop Point"
+                    title="ループ位置を解除"
                   >
                     <X className="w-2.5 h-2.5" />
                   </button>
                 </span>
               ) : (
-                <span className="text-zinc-600 text-[10px]">NONE</span>
+                <span className="text-zinc-600 text-[10px]">なし</span>
               )}
             </div>
           </div>
         </div>
       </div>
 
-      {/* 2. Bento Card: SWEEP GENERATOR (波形生成コントロール) */}
+      {/* 2. Bento Card: スイープ波形ジェネレーター (波形生成コントロール) */}
       <div className="bg-[#12131a] p-3 rounded-lg border border-cyan-500/20 shadow-xs shrink-0 flex flex-col gap-2.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
             <span className="text-xs font-semibold text-zinc-200 tracking-wide">
-              SWEEP GENERATOR (波形コントロール)
+              スイープ波形ジェネレーター
             </span>
             <span className="text-[9px] text-zinc-400">
-              パラメータでカーブを生成し、下のグラフで手動微調整できます
+              スライダーでカーブを作り、下のグラフで微調整できます
             </span>
           </div>
 
@@ -840,7 +859,7 @@ export function PitchSweepEditor({
                 onChange={(e) => setAutoApplyGenerator(e.target.checked)}
                 className="w-3 h-3 rounded bg-zinc-800 border-zinc-700 text-cyan-500 focus:ring-0 cursor-pointer"
               />
-              即時適用 (Auto)
+              即時適用 (自動)
             </label>
             <button
               onClick={() => applyGenerator()}
@@ -857,7 +876,7 @@ export function PitchSweepEditor({
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-1 border-t border-white/[0.06] text-xs">
           {/* 方向 */}
           <div className="flex flex-col gap-1">
-            <span className="text-[10px] text-zinc-400 font-medium">方向 (Direction):</span>
+            <span className="text-[10px] text-zinc-400 font-medium">方向:</span>
             <div className="grid grid-cols-2 gap-1 h-6">
               <button
                 type="button"
@@ -868,7 +887,7 @@ export function PitchSweepEditor({
                     : 'bg-zinc-900 text-zinc-400 border-white/10 hover:text-zinc-200'
                 }`}
               >
-                <ArrowUp className="w-2.5 h-2.5" /> 上昇 (UP)
+                <ArrowUp className="w-2.5 h-2.5" /> 上昇
               </button>
               <button
                 type="button"
@@ -879,7 +898,7 @@ export function PitchSweepEditor({
                     : 'bg-zinc-900 text-zinc-400 border-white/10 hover:text-zinc-200'
                 }`}
               >
-                <ArrowDown className="w-2.5 h-2.5" /> 下降 (DN)
+                <ArrowDown className="w-2.5 h-2.5" /> 下降
               </button>
             </div>
           </div>
@@ -888,7 +907,7 @@ export function PitchSweepEditor({
           <div className="flex flex-col gap-1">
             <div className="flex justify-between items-center text-[10px]">
               <span className="text-zinc-400 font-medium">かかり始め:</span>
-              <span className="text-cyan-300 font-mono">{generatorDelay} frame</span>
+              <span className="text-cyan-300 font-mono">{generatorDelay}F</span>
             </div>
             <input
               type="range"
@@ -905,7 +924,7 @@ export function PitchSweepEditor({
           <div className="flex flex-col gap-1">
             <div className="flex justify-between items-center text-[10px]">
               <span className="text-zinc-400 font-medium">変化期間:</span>
-              <span className="text-cyan-300 font-mono">{generatorDuration} frame</span>
+              <span className="text-cyan-300 font-mono">{generatorDuration}F</span>
             </div>
             <input
               type="range"
@@ -921,7 +940,7 @@ export function PitchSweepEditor({
           {/* 角度・カーブ具合 (Curve Shape) */}
           <div className="flex flex-col gap-1">
             <div className="flex justify-between items-center text-[10px]">
-              <span className="text-zinc-400 font-medium">角度/カーブ:</span>
+              <span className="text-zinc-400 font-medium">カーブ具合:</span>
               <span className="text-cyan-300 font-mono">
                 {generatorTension === 0
                   ? '直線'
@@ -939,13 +958,13 @@ export function PitchSweepEditor({
                 value={Math.round(generatorTension * 100)}
                 onChange={(e) => updateGeneratorParam('tension', parseInt(e.target.value, 10) / 100)}
                 className="h-6 w-full accent-cyan-400 cursor-pointer"
-                title="角度のカーブ具合 (-100%=急加速 Ease In, 0%=直線 Linear, +100%=減速 Ease Out)"
+                title="カーブ具合 (-100%=急加速, 0%=直線, +100%=減速)"
               />
               <button
                 type="button"
                 onClick={() => updateGeneratorParam('tension', 0)}
                 className="px-1 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-200 text-[9px] cursor-pointer"
-                title="直線 (Linear) にリセット"
+                title="直線にリセット"
               >
                 直線
               </button>
@@ -955,7 +974,7 @@ export function PitchSweepEditor({
           {/* 変化量 (Depth) */}
           <div className="flex flex-col gap-1">
             <div className="flex justify-between items-center text-[10px]">
-              <span className="text-zinc-400 font-medium">変化量 (Depth):</span>
+              <span className="text-zinc-400 font-medium">変化量:</span>
               <span className="text-cyan-300 font-mono">±{generatorDepth}</span>
             </div>
             <input
@@ -965,35 +984,14 @@ export function PitchSweepEditor({
               value={Math.min(pitchRange, generatorDepth)}
               onChange={(e) => updateGeneratorParam('depth', parseInt(e.target.value, 10))}
               className="h-6 w-full accent-cyan-400 cursor-pointer"
-              title="目標ピッチ到達量 (選択中のピッチレンジ範囲内)"
+              title="目標ピッチ到達量 (選択中の範囲内)"
             />
           </div>
         </div>
       </div>
 
       {/* 3. グラフ描画エリア */}
-      <div className="flex-1 min-h-[140px] bg-[#0c0d12] rounded-lg border border-white/[0.08] flex flex-col overflow-hidden relative shadow-inner">
-        {/* ホバー情報 & 操作ガイド */}
-        <div className="h-6 px-3 bg-zinc-950/60 border-b border-white/[0.06] flex items-center justify-between text-[10px] select-none shrink-0">
-          <div className="flex items-center gap-3">
-            <span className="text-zinc-500">
-              {hoveredPos !== null ? (
-                <span className="text-cyan-300 font-semibold">
-                  STEP {hoveredPos.step} : {hoveredPos.pitch >= 0 ? `+${hoveredPos.pitch}` : hoveredPos.pitch} (
-                  レジスタ周期差分 {hoveredPos.pitch >= 0 ? `+${hoveredPos.pitch}` : hoveredPos.pitch})
-                </span>
-              ) : (
-                'グラフをクリック＆ドラッグで波形を手動微調整できます (Space+ドラッグでパン)'
-              )}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3 text-zinc-500">
-            <span>RANGE: ±{pitchRange}</span>
-            <span>STEPS: {envData.length}</span>
-          </div>
-        </div>
-
+      <div className="flex-1 min-h-[200px] bg-[#0c0d12] rounded-lg border border-white/[0.08] flex flex-col overflow-hidden relative shadow-inner">
         {/* スクロールコンテナ */}
         <div
           ref={scrollContainerRef}
@@ -1002,106 +1000,259 @@ export function PitchSweepEditor({
             e.stopPropagation();
             startPan(e.clientX);
           } : undefined}
+          onDoubleClick={() => {
+            if (scrollContainerRef.current) {
+              scrollContainerRef.current.scrollTo({ left: 0, behavior: 'smooth' });
+            }
+          }}
           className={`flex-1 overflow-x-auto overflow-y-hidden p-3 relative select-none ${
-            isSpacePressed ? (isPanning ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-crosshair'
+            isSpacePressed ? (isPanning ? 'cursor-grabbing' : 'cursor-grab') : ''
           }`}
         >
-          {/* バー描画コンテナ */}
           <div
-            ref={barsContainerRef}
-            onPointerDown={handleBarsPointerDown}
-            onPointerMove={handleBarsPointerMove}
-            onPointerUp={handleBarsPointerUp}
-            onPointerLeave={() => {
-              if (!isDraggingRef.current) setHoveredPos(null);
-            }}
+            className="flex flex-col relative min-w-full"
             style={{
-              width: envData.length * columnPitch,
-              height: graphHeight,
+              width: 'max-content',
             }}
-            className="relative flex items-center"
           >
-            {/* センターライン (ピッチ 0) */}
-            <div
-              className="absolute left-0 right-0 h-px bg-white/20 pointer-events-none z-10"
-              style={{ top: `${graphHeight / 2}px` }}
-            />
-
-            {/* 各ステップのバー描画 */}
-            {envData.map((val, stepIdx) => {
-              const isLoop = loopPoint === stepIdx;
-              const isPreviewActive = previewActiveStep === stepIdx;
-              const isHovered = hoveredPos?.step === stepIdx;
-              const halfH = graphHeight / 2;
-              const barHeight = Math.max(2, Math.round((Math.abs(val) / pitchRange) * (halfH - 2)));
-              const isPositive = val >= 0;
-
-              return (
-                <div
-                  key={stepIdx}
-                  style={{
-                    width: stepWidth,
-                    marginRight: 4,
-                  }}
-                  className="h-full flex flex-col justify-center items-center relative group"
-                >
-                  {/* ループマーカーボタン (上部) */}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setLoopPoint(prev => (prev === stepIdx ? -1 : stepIdx));
-                    }}
-                    title={isLoop ? `Step ${stepIdx} のループを解除` : `Step ${stepIdx} をループ開始点に設定`}
-                    className={`absolute top-0 w-full flex justify-center pb-1 text-[8px] font-bold cursor-pointer transition-colors z-20 ${
-                      isLoop ? 'text-cyan-300' : 'text-zinc-600 hover:text-zinc-400 opacity-0 group-hover:opacity-100'
-                    }`}
-                  >
-                    |
-                  </button>
-
-                  {/* 発音ハイライトライン */}
-                  {isPreviewActive && (
-                    <div className="absolute inset-y-0 w-full bg-cyan-400/20 border-x border-cyan-400/60 pointer-events-none z-0 animate-pulse" />
-                  )}
-
-                  {/* ピッチ変調バー (正=上、負=下) */}
+            {/* 上部: リージョン表示ブラケット */}
+            <div className="flex items-center gap-2 h-4 mb-1 relative pr-24">
+              <span className="w-18 text-[9px] text-zinc-500 text-right shrink-0">区間:</span>
+              <div
+                className="relative h-full shrink-0"
+                style={{ width: `${Math.max(stepWidth, envData.length * columnPitch - 4)}px` }}
+              >
+                {loopPoint >= 0 && (
                   <div
+                    className="absolute top-0 bottom-0 border-t-2 border-x border-cyan-400/60 bg-cyan-500/10 rounded-t flex items-center justify-center text-[8px] font-bold text-cyan-300 tracking-wider overflow-hidden"
                     style={{
-                      width: barWidth,
-                      height: `${barHeight}px`,
-                      marginTop: isPositive ? `-${barHeight}px` : undefined,
-                      marginBottom: !isPositive ? `-${barHeight}px` : undefined,
-                      transformOrigin: isPositive ? 'bottom' : 'top',
+                      left: `${loopPoint * columnPitch}px`,
+                      width: `${Math.max(columnPitch - 4, (envData.length - loopPoint) * columnPitch - 4)}px`,
                     }}
-                    className={`rounded-xs transition-transform duration-75 relative ${
-                      isHovered
-                        ? 'bg-cyan-300 ring-2 ring-cyan-300/40'
-                        : isLoop
-                        ? 'bg-cyan-400'
-                        : isPositive
-                        ? 'bg-[#00A8FF]'
-                        : 'bg-amber-400'
-                    }`}
-                  />
-
-                  {/* ステップ番号 (下部) */}
-                  <div className="absolute bottom-0 w-full text-center text-[8px] text-zinc-600 pointer-events-none select-none">
-                    {stepIdx % 4 === 0 ? stepIdx : ''}
+                  >
+                    ループ区間
                   </div>
+                )}
+              </div>
+            </div>
+
+            {/* 上部: | ループ クリック＆ドラッグ指定レーン */}
+            <div className="flex flex-col gap-1 z-20 pb-2 border-b border-white/[0.06] mb-2 pr-14">
+              <EnvelopeMarkerLane
+                label="| ループ"
+                symbol="|"
+                accentColor="cyan"
+                labelWidthClass="w-18"
+                length={envData.length}
+                stepWidth={stepWidth}
+                columnPitch={columnPitch}
+                activeStep={loopPoint}
+                hoveredStep={hoveredPos?.step ?? null}
+                onChangeStep={setLoopPoint}
+              />
+            </div>
+
+            {/* 中央: 双極性スイープバーグラフ本体 + 右端長さドラッグハンドル */}
+            <div
+              className="flex items-center gap-2 relative z-20 my-2 pr-24"
+              style={{ minHeight: `${graphHeight}px`, height: `${graphHeight}px` }}
+            >
+              {/* 左側スケール目盛り (+Range, 0, -Range) */}
+              <div className="w-18 flex flex-col justify-between h-full text-[9px] font-mono text-zinc-500 text-right pr-1 shrink-0 select-none">
+                <span className="text-cyan-400 font-semibold">+{pitchRange}</span>
+                <span className="text-zinc-300 font-bold">0</span>
+                <span className="text-amber-400 font-semibold">-{pitchRange}</span>
+              </div>
+
+              <div
+                ref={barsContainerRef}
+                onPointerDown={handleBarsPointerDown}
+                onPointerMove={handleBarsPointerMove}
+                onPointerUp={handleBarsPointerUp}
+                onPointerCancel={handleBarsPointerUp}
+                onPointerLeave={() => {
+                  if (!isDraggingRef.current) setHoveredPos(null);
+                }}
+                style={{ width: `${Math.max(stepWidth, envData.length * columnPitch - 4)}px` }}
+                className={`shrink-0 h-full flex items-center gap-1 relative select-none py-1 touch-none ${
+                  isSpacePressed ? (isPanning ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-crosshair'
+                }`}
+              >
+                {/* リージョン背景帯 & 縦破線ガイド */}
+                {loopPoint >= 0 && (
+                  <>
+                    <div
+                      className="absolute inset-y-0 bg-cyan-500/[0.04] border-x border-cyan-500/20 pointer-events-none z-0"
+                      style={{
+                        left: `${loopPoint * columnPitch}px`,
+                        width: `${Math.max(columnPitch - 4, (envData.length - loopPoint) * columnPitch - 4)}px`,
+                      }}
+                    />
+                    <div
+                      className="absolute inset-y-0 border-l-2 border-dashed border-cyan-400/75 pointer-events-none z-25"
+                      style={{ left: `${loopPoint * columnPitch}px` }}
+                    />
+                  </>
+                )}
+
+                {/* センターライン (ピッチ 0) */}
+                <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[1px] bg-white/20 pointer-events-none z-10 border-t border-dashed border-white/25" />
+
+                {/* 各ステップの双極バー */}
+                {envData.map((val, stepIdx) => {
+                  const isLoop = loopPoint === stepIdx;
+                  const isPlayingStep = previewActiveStep === stepIdx;
+                  const isHovered = hoveredPos?.step === stepIdx;
+                  const isPositive = val > 0;
+                  const isNegative = val < 0;
+                  const isZero = val === 0;
+                  const halfHeight = (graphHeight - 8) / 2;
+                  const barH = isZero ? 2 : Math.max(3, (Math.abs(val) / pitchRange) * halfHeight);
+
+                  return (
+                    <div
+                      key={stepIdx}
+                      style={{ width: `${stepWidth}px`, minWidth: `${stepWidth}px` }}
+                      className="h-full flex flex-col justify-center items-center relative shrink-0"
+                    >
+                      <div className="flex-1 w-full flex items-end justify-center relative">
+                        {isPositive && (
+                          <div
+                            style={{ height: `${barH}px`, width: `${barWidth}px` }}
+                            className={`rounded-t transition-all ${
+                              isPlayingStep
+                                ? 'bg-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.9)]'
+                                : isHovered
+                                ? 'bg-cyan-400 shadow-[0_0_8px_rgba(6,182,212,0.5)]'
+                                : isLoop
+                                ? 'bg-cyan-400'
+                                : 'bg-[#00A8FF]/85 hover:bg-[#00A8FF]'
+                            }`}
+                          />
+                        )}
+                      </div>
+
+                      <div
+                        style={{ width: `${barWidth}px` }}
+                        className={`h-[2px] z-20 rounded-full transition-colors ${
+                          isZero
+                            ? isPlayingStep
+                              ? 'bg-cyan-300 shadow-[0_0_6px_#22d3ee]'
+                              : 'bg-zinc-400'
+                            : 'bg-white/40'
+                        }`}
+                      />
+
+                      <div className="flex-1 w-full flex items-start justify-center relative">
+                        {isNegative && (
+                          <div
+                            style={{ height: `${barH}px`, width: `${barWidth}px` }}
+                            className={`rounded-b transition-all ${
+                              isPlayingStep
+                                ? 'bg-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.9)]'
+                                : isHovered
+                                ? 'bg-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.5)]'
+                                : 'bg-amber-500/85 hover:bg-amber-400'
+                            }`}
+                          />
+                        )}
+                      </div>
+
+                      {isPlayingStep && (
+                        <div className="absolute inset-0 bg-cyan-400/20 border-x border-cyan-400 pointer-events-none z-30" />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* 右端: ドラッグによるフレーム長直接変更ハンドル */}
+              <EnvelopeLengthHandle
+                length={envData.length}
+                minLength={2}
+                maxLength={MAX_FRAMES}
+                columnPitch={columnPitch}
+                height={graphHeight}
+                onChangeLength={changeLength}
+              />
+            </div>
+
+            {/* 下部: 数値ラベル行 & ステップ番号 */}
+            <div className="flex flex-col gap-1 border-t border-white/[0.06] pt-1.5 mt-1 pr-14">
+              <div className="flex items-center gap-2">
+                <span className="w-18 text-[9px] font-medium text-zinc-500 text-right shrink-0">
+                  ピッチ:
+                </span>
+                <div className="flex-1 flex gap-1">
+                  {envData.map((val, idx) => {
+                    const isHovered = hoveredPos?.step === idx;
+                    const isPlayingStep = previewActiveStep === idx;
+                    return (
+                      <div
+                        key={idx}
+                        style={{ width: `${stepWidth}px`, minWidth: `${stepWidth}px` }}
+                        className={`text-[9px] font-mono text-center font-bold shrink-0 truncate ${
+                          isPlayingStep
+                            ? 'text-cyan-300 scale-110'
+                            : isHovered
+                            ? 'text-white'
+                            : val > 0
+                            ? 'text-cyan-400'
+                            : val < 0
+                            ? 'text-amber-400'
+                            : 'text-zinc-600'
+                        }`}
+                      >
+                        {val > 0 ? `+${val}` : val}
+                      </div>
+                    );
+                  })}
                 </div>
-              );
-            })}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="w-18 text-[9px] font-medium text-zinc-600 text-right shrink-0">
+                  ステップ:
+                </span>
+                <div className="flex-1 flex gap-1">
+                  {envData.map((_, idx) => (
+                    <div
+                      key={idx}
+                      style={{ width: `${stepWidth}px`, minWidth: `${stepWidth}px` }}
+                      className={`text-[8px] font-mono text-center shrink-0 ${
+                        idx % 4 === 0 ? 'text-zinc-400 font-semibold' : 'text-zinc-600'
+                      }`}
+                    >
+                      {idx % 4 === 0 || stepWidth >= 24 ? idx : ''}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* ガイド */}
+            <div className="pt-2 mt-2 border-t border-white/[0.05] flex flex-wrap justify-between items-center gap-2 text-[9px] text-zinc-500">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-cyan-400/90">● ドラッグで描画 / Shift+クリックで直線</span>
+                <span>● 右端ハンドルを左右ドラッグで長さ変更</span>
+                <span>● | レーン: クリック設定・ドラッグ移動</span>
+                <span className="text-zinc-400">● ホイール: 微調整 / Ctrl+ホイール: 拡大縮小</span>
+                <span className="text-zinc-400">● Space+ドラッグ: 横スクロール</span>
+              </div>
+              <div>
+                1ステップ = 1/60秒 | 長さ: 2〜128F | 範囲: ±{pitchRange}
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
       {/* 4. ツールバー (レンジ切替・ステップ数・反転・クリア・ズーム) */}
       <div className="flex flex-wrap items-center justify-between gap-2 bg-[#12131a] px-3 py-2 rounded-lg border border-white/[0.08] shrink-0 text-xs shadow-xs">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {/* ピッチレンジセレクタ */}
           <div className="flex items-center gap-1.5">
-            <span className="text-zinc-500 text-[10px]">RANGE:</span>
+            <span className="text-zinc-500 text-[10px]">範囲:</span>
             <select
               value={pitchRange}
               onChange={(e) => {
@@ -1121,16 +1272,33 @@ export function PitchSweepEditor({
 
           {/* ステップ数変更 */}
           <div className="flex items-center gap-1.5 border-l border-white/10 pl-3">
-            <span className="text-zinc-500 text-[10px]">LENGTH:</span>
+            <span className="text-zinc-500 text-[10px]">長さ:</span>
+            {[16, 24, 32, 64].map(len => (
+              <button
+                key={len}
+                onClick={() => changeLength(len)}
+                className={`h-5 px-1.5 rounded text-[10px] font-medium border transition-colors cursor-pointer ${
+                  envData.length === len
+                    ? 'bg-zinc-700 text-white border-white/20'
+                    : 'bg-zinc-900/60 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border-white/[0.06]'
+                }`}
+                title={`長さを ${len} フレーム (${formatEnvelopeDuration(len)}) に設定`}
+              >
+                {len}F
+              </button>
+            ))}
             <input
               type="number"
               min={2}
               max={MAX_FRAMES}
               value={envData.length}
               onChange={(e) => changeLength(parseInt(e.target.value, 10) || envData.length)}
-              className="h-6 w-14 px-1.5 bg-zinc-900 border border-white/10 rounded text-zinc-200 text-xs focus:border-[#00A8FF] focus:outline-none text-center"
+              className="h-6 w-12 px-1 bg-zinc-900 border border-white/10 rounded text-zinc-200 text-xs focus:border-[#00A8FF] focus:outline-none text-center"
+              title="右端ハンドルを左右ドラッグしても長さを変更できます"
             />
-            <span className="text-[10px] text-zinc-600">frames</span>
+            <span className="text-[10px] text-zinc-500">
+              ({formatEnvelopeDuration(envData.length)})
+            </span>
           </div>
 
           {/* 変形操作 (反転・クリア) */}
@@ -1141,15 +1309,15 @@ export function PitchSweepEditor({
               title="上下反転 (上昇 ⇔ 下降)"
             >
               <ArrowUpDown className="w-3 h-3" />
-              <span>反転</span>
+              <span>上下反転</span>
             </button>
             <button
               onClick={() => setEnvData(prev => [...prev].reverse())}
               className="h-6 px-2 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-white/10 transition-colors flex items-center gap-1 text-[10px] cursor-pointer"
-              title="左右反転 (タイムリバース)"
+              title="左右反転 (逆再生)"
             >
               <FlipHorizontal className="w-3 h-3" />
-              <span>逆再生</span>
+              <span>左右反転</span>
             </button>
             <button
               onClick={() => {
@@ -1167,12 +1335,12 @@ export function PitchSweepEditor({
 
         {/* ズーム & カーソル位置 */}
         <div className="flex items-center gap-1.5 border-l border-white/[0.08] pl-2.5">
-          <span className="text-zinc-500 font-medium text-[10px]">ZOOM:</span>
+          <span className="text-zinc-500 font-medium text-[10px]">拡大:</span>
           <button
             onClick={() => setZoomLevel(prev => Math.max(0.6, Math.round((prev - 0.25) * 100) / 100))}
             disabled={zoomLevel <= 0.6}
             className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 disabled:opacity-20 border border-white/10 text-xs cursor-pointer"
-            title="Zoom Out (Ctrl + Wheel Down)"
+            title="縮小 (Ctrl + ホイール下)"
           >
             -
           </button>
@@ -1184,7 +1352,7 @@ export function PitchSweepEditor({
               }
             }}
             className="h-5 px-1.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-white/10 text-[10px] font-mono cursor-pointer"
-            title="Reset Zoom to 100% & Scroll to start"
+            title="100% に戻して先頭へスクロール"
           >
             {Math.round(zoomLevel * 100)}%
           </button>
@@ -1192,7 +1360,7 @@ export function PitchSweepEditor({
             onClick={() => setZoomLevel(prev => Math.max(0.6, Math.min(3.5, Math.round((prev + 0.25) * 100) / 100)))}
             disabled={zoomLevel >= 3.5}
             className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 disabled:opacity-20 border border-white/10 text-xs cursor-pointer"
-            title="Zoom In (Ctrl + Wheel Up)"
+            title="拡大 (Ctrl + ホイール上)"
           >
             +
           </button>
@@ -1210,19 +1378,19 @@ export function PitchSweepEditor({
                 ? 'bg-cyan-950/80 text-cyan-300 border-cyan-500'
                 : 'bg-zinc-900 text-zinc-500 border-white/10 hover:text-zinc-300'
             }`}
-            title="Hold Space key + drag to scroll horizontally. Click to scroll to beginning."
+            title="Spaceキーを押しながらドラッグで横スクロール。クリックで先頭へ戻ります。"
           >
-            <span>{isSpacePressed ? '✋ PANNING' : 'SPACE: PAN'}</span>
+            <span>{isSpacePressed ? '✋ 移動中' : 'Space: 移動'}</span>
           </button>
 
           {/* カーソル位置 */}
-          <div className="min-w-[100px] text-right font-mono text-[10px] ml-2 text-zinc-400">
+          <div className="min-w-[110px] text-right font-mono text-[10px] ml-2 text-zinc-400">
             {hoveredPos ? (
               <span className="text-cyan-300 font-semibold">
-                F{hoveredPos.step} : P{hoveredPos.pitch > 0 ? `+${hoveredPos.pitch}` : hoveredPos.pitch}
+                S{hoveredPos.step} : {hoveredPos.pitch > 0 ? `+${hoveredPos.pitch}` : hoveredPos.pitch}
               </span>
             ) : (
-              <span className="text-zinc-600">POS: --</span>
+              <span className="text-zinc-600">位置: --</span>
             )}
           </div>
         </div>
@@ -1231,7 +1399,7 @@ export function PitchSweepEditor({
       {/* 5. MML Live Dock (チラ見えボトムドック) */}
       <div className="shrink-0">
         <MmlLiveDock
-          title="PITCH SWEEP MML"
+          title="スイープ MML (@PS)"
           code={generateMmlSnippet()}
           onApplyToMml={onApplyToMml ? handleApplyToMml : undefined}
         />

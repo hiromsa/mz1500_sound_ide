@@ -67,7 +67,7 @@ export function DefinitionIdInput({
         }`}
         title={badgeTitle ?? defaultBadgeTitle}
       >
-        {isDefined ? 'DEFINED' : 'UNDEFINED'}
+        {isDefined ? '定義済' : '未定義'}
       </span>
     </div>
   );

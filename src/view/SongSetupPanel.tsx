@@ -27,11 +27,11 @@ export function SongSetupPanel({ metadata, onChangeMetadata }: SongSetupPanelPro
         <div className="flex items-center gap-2.5">
           <Music className="w-4 h-4 text-[#00A8FF]" />
           <h2 className="text-xs font-semibold text-zinc-200 tracking-wide">
-            SONG SETUP & HEADER DIRECTIVES
+            楽曲設定 & ヘッダー定義
           </h2>
         </div>
         <span className="text-[10px] text-zinc-400 px-2 py-0.5 rounded bg-zinc-800/80 border border-white/10 font-medium">
-          SONG PROPS
+          曲プロパティ
         </span>
       </div>
 
@@ -39,14 +39,14 @@ export function SongSetupPanel({ metadata, onChangeMetadata }: SongSetupPanelPro
         {/* セクション 1: 楽曲メタデータ (#TITLE, #COMPOSER) */}
         <div>
           <div className="text-[11px] font-semibold text-zinc-300 tracking-wider mb-2 flex items-center gap-1.5 border-b border-[#3C3C3C] pb-1">
-            <FileText className="w-3.5 h-3.5 text-zinc-400" /> SONG METADATA (#TITLE / #COMPOSER)
+            <FileText className="w-3.5 h-3.5 text-zinc-400" /> 楽曲情報 (#TITLE / #COMPOSER)
           </div>
 
           <div className="p-4 rounded-lg border border-[#3C3C3C] bg-[#2D2D2D] flex flex-col gap-3.5">
             {/* #TITLE */}
             <div className="flex flex-col gap-1">
               <label className="text-[10px] font-semibold text-zinc-400 flex items-center gap-1">
-                <span>#TITLE (SONG TITLE):</span>
+                <span>#TITLE (曲タイトル):</span>
               </label>
               <input
                 type="text"
@@ -60,7 +60,7 @@ export function SongSetupPanel({ metadata, onChangeMetadata }: SongSetupPanelPro
             {/* #COMPOSER */}
             <div className="flex flex-col gap-1">
               <label className="text-[10px] font-semibold text-zinc-400 flex items-center gap-1">
-                <span>#COMPOSER (COMPOSER / ARRANGER):</span>
+                <span>#COMPOSER (作曲・編曲者):</span>
               </label>
               <input
                 type="text"
@@ -76,7 +76,7 @@ export function SongSetupPanel({ metadata, onChangeMetadata }: SongSetupPanelPro
         {/* セクション 2: ハードウェア音源構成 (#OPM ON/OFF) */}
         <div>
           <div className="text-[11px] font-semibold text-zinc-300 tracking-wider mb-2 flex items-center gap-1.5 border-b border-[#3C3C3C] pb-1">
-            <Cpu className="w-3.5 h-3.5 text-zinc-400" /> SOUND CHIPS FOR THIS SONG (#OPM)
+            <Cpu className="w-3.5 h-3.5 text-zinc-400" /> この曲で使用する音源 (#OPM)
           </div>
 
           <div className="flex flex-col gap-3">
@@ -123,7 +123,7 @@ export function SongSetupPanel({ metadata, onChangeMetadata }: SongSetupPanelPro
 
               {/* 補足注記 */}
               <div className="text-[10px] text-zinc-500 pt-2 border-t border-[#383838] flex items-center gap-2">
-                <span className="text-zinc-400">TRACKS:</span>
+                <span className="text-zinc-400">対象トラック:</span>
                 <span className={metadata.enableYM2151 ? 'text-zinc-200 font-medium' : 'line-through text-zinc-600'}>
                   F1, F2, F3, F4, F5, F6, F7, F8 (8ch)
                 </span>
@@ -141,7 +141,7 @@ export function SongSetupPanel({ metadata, onChangeMetadata }: SongSetupPanelPro
                     DCSG (SN76489 × 2) & BEEP
                   </span>
                   <span className="px-2 py-0.2 rounded-full text-[9px] font-medium bg-[#333333] text-zinc-300">
-                    ALWAYS ACTIVE
+                    常時有効
                   </span>
                 </div>
               </div>
@@ -155,13 +155,13 @@ export function SongSetupPanel({ metadata, onChangeMetadata }: SongSetupPanelPro
         {/* セクション 3: MML 方言・記法設定 (#OCTAVE) */}
         <div>
           <div className="text-[11px] font-semibold text-zinc-300 tracking-wider mb-2 flex items-center gap-1.5 border-b border-[#3C3C3C] pb-1">
-            <span className="text-zinc-400 font-bold">&lt;&gt;</span> MML DIALECT CONVENTIONS (#OCTAVE)
+            <span className="text-zinc-400 font-bold">&lt;&gt;</span> MML 記法・方言設定 (#OCTAVE)
           </div>
 
           <div className="p-4 rounded-lg border border-[#3C3C3C] bg-[#2D2D2D] flex flex-col gap-3">
             <div>
               <span className="text-xs font-semibold text-zinc-100">
-                #OCTAVE DIRECTION
+                #OCTAVE (オクターブ記号の向き)
               </span>
               <p className="text-[11px] text-zinc-400 mt-0.5">
                 MML中のオクターブ変更記号（&lt; と &gt;）の動作規則を選択します。
@@ -223,8 +223,8 @@ export function SongSetupPanel({ metadata, onChangeMetadata }: SongSetupPanelPro
         {/* セクション 4: MML ヘッダー出力プレビュー */}
         <div className="p-3.5 rounded-lg border border-[#3C3C3C] bg-[#161616] text-zinc-400 flex flex-col gap-1.5">
           <div className="text-[10px] font-semibold text-zinc-400 flex items-center justify-between">
-            <span>SYNCHRONIZED MML DIRECTIVES</span>
-            <span className="text-[#00A8FF] text-[9px]">LIVE SYNCED WITH ACTIVE MML</span>
+            <span>生成されるヘッダー定義</span>
+            <span className="text-[#00A8FF] text-[9px]">MML エディタとリアルタイム同期</span>
           </div>
           <div className="bg-[#0e0e0e] p-2.5 rounded border border-[#2a2a2a] text-cyan-300 font-mono text-[11px] leading-relaxed select-all">
             {metadata.title && <div>#TITLE &quot;{metadata.title}&quot;</div>}

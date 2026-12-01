@@ -35,7 +35,7 @@ export function CompileErrorPanel({ errors, onSelectError, onClearErrors, height
           <div className="flex items-center gap-2">
             <span className="font-semibold text-zinc-200 text-[11px] tracking-wider flex items-center gap-1.5">
               <AlertCircle className="w-3.5 h-3.5 text-zinc-400" />
-              <span>PROBLEMS / COMPILE ERRORS</span>
+              <span>問題 / コンパイルエラー</span>
             </span>
 
             <div className="flex items-center gap-1 ml-1.5">
@@ -43,13 +43,13 @@ export function CompileErrorPanel({ errors, onSelectError, onClearErrors, height
                 errorCount > 0 ? 'bg-red-950/80 text-red-300 border border-red-700/60' : 'bg-[#2E2E2E] text-zinc-500'
               }`}>
                 <XCircle className="w-3 h-3 text-red-400" />
-                <span>{errorCount} Error{errorCount !== 1 ? 's' : ''}</span>
+                <span>エラー {errorCount}件</span>
               </span>
 
               {warningCount > 0 && (
                 <span className="text-[10px] px-1.5 py-0.2 rounded font-medium bg-amber-950/80 text-amber-300 border border-amber-700/60 flex items-center gap-1">
                   <AlertTriangle className="w-3 h-3 text-amber-400" />
-                  <span>{warningCount} Warning{warningCount !== 1 ? 's' : ''}</span>
+                  <span>警告 {warningCount}件</span>
                 </span>
               )}
             </div>
@@ -62,7 +62,7 @@ export function CompileErrorPanel({ errors, onSelectError, onClearErrors, height
                 onClick={onClearErrors}
                 className="h-5 px-2 rounded bg-[#333333] hover:bg-[#3E3E3E] text-zinc-400 hover:text-zinc-200 text-[10px] font-mono border border-[#484848] transition-colors cursor-pointer"
               >
-                CLEAR
+                クリア
               </button>
             )}
           </div>
@@ -74,7 +74,7 @@ export function CompileErrorPanel({ errors, onSelectError, onClearErrors, height
         {errors.length === 0 ? (
           <div className="h-full flex items-center justify-center p-3 text-zinc-500 text-[11px] gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-500/80" />
-            <span>No compile errors or warnings detected. Syntax is clean.</span>
+            <span>エラーや警告はありません。構文は正常です。</span>
           </div>
         ) : (
           errors.map((item) => {

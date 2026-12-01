@@ -1605,7 +1605,7 @@ export function MmlEditor({
               ) : (
                 <Play className={`w-3 h-3 fill-current ${partialPlayMode === 'caret' ? 'text-[#00A8FF]' : 'text-zinc-400'}`} />
               )}
-              <span>{isCaretStopActive ? 'STOP' : 'FROM CARET'}</span>
+              <span>{isCaretStopActive ? 'STOP' : 'カーソルから'}</span>
             </button>
 
             {/* SELECTION ボタン (部分再生 / 再生中は開始元が本ボタンの場合のみ STOP 表示) */}
@@ -1636,7 +1636,7 @@ export function MmlEditor({
               ) : (
                 <TextSelect className={`w-3 h-3 shrink-0 ${hasSelection ? 'text-emerald-400' : 'text-zinc-500'}`} />
               )}
-              <span>{isSelectionStopActive ? 'STOP' : 'SELECTION'}</span>
+              <span>{isSelectionStopActive ? 'STOP' : '選択範囲'}</span>
               {!isSelectionStopActive && hasSelection && selectionSummary && (
                 <span className="text-[9px] px-1 rounded bg-emerald-950/70 text-emerald-300 border border-emerald-700/50 font-mono">
                   {selectionSummary.charCount}
@@ -1657,12 +1657,12 @@ export function MmlEditor({
               }`}
               title={
                 notePreviewEnabled
-                  ? 'NOTE PREVIEW: ON - MML 入力の停止後 (0.5秒)、入力した音符を入力トラックのみ本来の音長で自動再生します (クリックで OFF)'
-                  : 'NOTE PREVIEW: OFF - MML 入力の自動再生を無効にしています (クリックで ON)'
+                  ? '入力試聴: ON - MML 入力の停止後 (0.5秒)、入力した音符を入力トラックのみ本来の音長で自動再生します (クリックで OFF)'
+                  : '入力試聴: OFF - MML 入力の自動再生を無効にしています (クリックで ON)'
               }
             >
               <Music className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[10px] hidden sm:inline">NOTE PREVIEW</span>
+              <span className="text-[10px] hidden sm:inline">入力試聴</span>
             </button>
 
             {/* CMD TIP トグル (コマンドホバーツールチップ / デフォルト ON) */}
@@ -1675,12 +1675,12 @@ export function MmlEditor({
               }`}
               title={
                 hoverTipEnabled
-                  ? 'CMD TIP: ON - コマンド・マクロ・トラック名にマウスを置くとツールチップを表示します (クリックで OFF)'
-                  : 'CMD TIP: OFF - エディタ上のコマンドホバーツールチップを無効にしています (クリックで ON)'
+                  ? 'コマンド説明: ON - コマンド・マクロ・トラック名にマウスを置くとツールチップを表示します (クリックで OFF)'
+                  : 'コマンド説明: OFF - エディタ上のコマンドホバーツールチップを無効にしています (クリックで ON)'
               }
             >
               <MessageSquareText className="w-3.5 h-3.5 shrink-0" />
-              <span className="text-[10px] hidden sm:inline">CMD TIP</span>
+              <span className="text-[10px] hidden sm:inline">コマンド説明</span>
             </button>
 
             {/* 右ペイン開閉トグルボタン */}
@@ -1691,14 +1691,14 @@ export function MmlEditor({
                   ? 'text-[#00A8FF] bg-[#1E1E1E]' 
                   : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#333540]'
               }`}
-              title={showRightPane ? '右側パネルを閉じる (Hide Right Pane)' : '右側パネルを開く (Show Right Pane)'}
+              title={showRightPane ? '右側パネルを閉じる' : '右側パネルを開く'}
             >
               {showRightPane ? (
                 <PanelRightClose className="w-3.5 h-3.5 shrink-0" />
               ) : (
                 <PanelRightOpen className="w-3.5 h-3.5 shrink-0 text-[#00A8FF]" />
               )}
-              <span className="text-[10px] hidden sm:inline">{showRightPane ? 'HIDE' : 'PANE'}</span>
+              <span className="text-[10px] hidden sm:inline">{showRightPane ? '隠す' : 'パネル'}</span>
             </button>
           </div>
         </div>
@@ -1840,7 +1840,7 @@ export function MmlEditor({
                 title="コンパイルエラー・問題一覧を表示"
               >
                 <AlertCircle className="w-3.5 h-3.5 text-zinc-400" />
-                <span>PROBLEMS</span>
+                <span>問題</span>
                 <span className={`text-[10px] px-1.5 py-0.2 rounded font-bold ${
                   errors.filter(e => e.severity === 'error').length > 0 
                     ? 'bg-red-950/80 text-red-300 border border-red-700/60' 
@@ -1863,7 +1863,7 @@ export function MmlEditor({
                 title="システムコンソールログを表示"
               >
                 <Terminal className="w-3.5 h-3.5 text-zinc-400" />
-                <span>CONSOLE</span>
+                <span>コンソール</span>
                 <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#333333] text-zinc-400 font-mono">
                   {logs.length}
                 </span>
@@ -1880,7 +1880,7 @@ export function MmlEditor({
                 title="バーチャルキーボードを表示"
               >
                 <Music className={`w-3.5 h-3.5 ${activeBottomTab === 'keyboard' ? 'text-[#00A8FF]' : 'text-zinc-400'}`} />
-                <span>KEYBOARD</span>
+                <span>鍵盤</span>
               </button>
             </div>
 
@@ -1895,7 +1895,7 @@ export function MmlEditor({
                   {isLogsCopied
                     ? <Check className="w-3 h-3 text-emerald-400" />
                     : <Copy className="w-3 h-3" />}
-                  {isLogsCopied ? 'COPIED' : 'COPY'}
+                  {isLogsCopied ? 'コピー済' : 'コピー'}
                 </button>
               )}
               {activeBottomTab === 'problems' && errors.length > 0 && onClearErrors && (
@@ -1904,7 +1904,7 @@ export function MmlEditor({
                   className="h-5 px-2 rounded bg-[#333333] hover:bg-[#3E3E3E] text-zinc-400 hover:text-zinc-200 text-[10px] font-mono border border-[#484848] transition-colors cursor-pointer"
                   title="エラー一覧をクリア"
                 >
-                  CLEAR
+                  クリア
                 </button>
               )}
               {activeBottomTab === 'console' && (
@@ -1913,7 +1913,7 @@ export function MmlEditor({
                   className="h-5 px-2 rounded bg-[#333333] hover:bg-[#3E3E3E] text-zinc-400 hover:text-zinc-200 text-[10px] font-mono border border-[#484848] transition-colors cursor-pointer"
                   title="コンソールログをクリア"
                 >
-                  CLEAR
+                  クリア
                 </button>
               )}
 

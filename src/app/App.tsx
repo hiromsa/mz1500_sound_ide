@@ -760,7 +760,7 @@ function App() {
             title="実機演奏プレイヤー入り QuickDiskイメージ (.qdf) としてエクスポート"
           >
             <Download className="w-3.5 h-3.5 text-zinc-400" />
-            <span>EXPORT PLAYER (.qdf)</span>
+            <span>QDF出力 (.qdf)</span>
           </button>
 
           {/* Special Action: EXPORT VIDEO (.mp4) */}
@@ -777,7 +777,7 @@ function App() {
             title="アクティブ曲を横スクロールピアノロール付き MP4 動画としてエクスポート"
           >
             <Film className="w-3.5 h-3.5 text-cyan-400" />
-            <span>EXPORT VIDEO (.mp4)</span>
+            <span>動画出力 (.mp4)</span>
           </button>
 
           {/* IMPORT MIDI */}
@@ -787,7 +787,7 @@ function App() {
             title="MIDIファイル (.mid) をインポートしてチャンネル割り当てを行う"
           >
             <Music2 className="w-3.5 h-3.5 text-[#00A8FF]" />
-            <span>IMPORT MIDI</span>
+            <span>MIDI取込</span>
           </button>
         </div>
       </header>
@@ -878,7 +878,7 @@ function App() {
           >
             {/* Right Pane Tabs (Compact & Responsive: No horizontal scroll needed) */}
             <div className="h-9 flex flex-row bg-[#282828] border-b border-[#3C3C3C] shrink-0 overflow-x-auto items-stretch">
-              {/* タブ 1: MONITOR */}
+              {/* タブ 1: モニター */}
               <button
                 onClick={() => {
                   setActiveRightTab('track');
@@ -889,13 +889,13 @@ function App() {
                     ? 'bg-[#1E1E1E] text-zinc-100 border-[#00A8FF] font-semibold'
                     : 'text-zinc-400 border-transparent hover:text-zinc-200 hover:bg-[#333333]'
                 }`}
-                title="Track Monitor (VUメーター & 演奏追従 / ミュート・ソロ)"
+                title="トラックモニター (VUメーター & 演奏追従 / ミュート)"
               >
                 <Sliders className={`w-3.5 h-3.5 shrink-0 ${activeRightTab === 'track' ? 'text-[#00A8FF]' : 'text-zinc-400'}`} />
-                <span className="tracking-tight">MONITOR</span>
+                <span className="tracking-tight">モニター</span>
               </button>
 
-              {/* タブ 2: FM */}
+              {/* タブ 2: FM音色 */}
               <button
                 onClick={() => {
                   setActiveRightTab('tone');
@@ -906,10 +906,10 @@ function App() {
                     ? 'bg-[#1E1E1E] text-zinc-100 border-[#00A8FF] font-semibold'
                     : 'text-zinc-400 border-transparent hover:text-zinc-200 hover:bg-[#333333]'
                 }`}
-                title="FM Tone Editor (YM2151 4オペレータ音色エディタ)"
+                title="FM音色エディタ (YM2151 4オペレータFM音色)"
               >
                 <AudioWaveform className={`w-3.5 h-3.5 shrink-0 ${activeRightTab === 'tone' ? 'text-[#00A8FF]' : 'text-zinc-400'}`} />
-                <span className="tracking-tight">FM</span>
+                <span className="tracking-tight">FM音色</span>
                 {!enableYM2151 && (
                   <span className="text-[8px] px-1 rounded bg-[#383838] text-zinc-400 border border-[#484848] font-bold">
                     OFF
@@ -917,7 +917,7 @@ function App() {
                 )}
               </button>
 
-              {/* タブ 3: V-ENV */}
+              {/* タブ 3: 音量ENV */}
               <button
                 onClick={() => {
                   setActiveRightTab('vol_envelope');
@@ -928,13 +928,13 @@ function App() {
                     ? 'bg-[#1E1E1E] text-zinc-100 border-[#00A8FF] font-semibold'
                     : 'text-zinc-400 border-transparent hover:text-zinc-200 hover:bg-[#333333]'
                 }`}
-                title="Volume Envelope Editor (音量エンベロープ包絡線)"
+                title="音量エンベロープエディタ (@VE 包絡線)"
               >
                 <TrendingUp className={`w-3.5 h-3.5 shrink-0 ${activeRightTab === 'vol_envelope' ? 'text-[#00A8FF]' : 'text-zinc-400'}`} />
-                <span className="tracking-tight">V-ENV</span>
+                <span className="tracking-tight">音量ENV</span>
               </button>
 
-              {/* タブ 4: P-ENV */}
+              {/* タブ 4: ピッチENV */}
               <button
                 onClick={() => {
                   setActiveRightTab('pitch_envelope');
@@ -945,13 +945,13 @@ function App() {
                     ? 'bg-[#1E1E1E] text-zinc-100 border-[#00A8FF] font-semibold'
                     : 'text-zinc-400 border-transparent hover:text-zinc-200 hover:bg-[#333333]'
                 }`}
-                title="Pitch Envelope Editor (ピッチエンベロープ包絡線)"
+                title="ピッチエンベロープエディタ (@PE ビブラート・ベンド)"
               >
                 <LineChart className={`w-3.5 h-3.5 shrink-0 ${activeRightTab === 'pitch_envelope' ? 'text-[#00A8FF]' : 'text-zinc-400'}`} />
-                <span className="tracking-tight">P-ENV</span>
+                <span className="tracking-tight">ピッチENV</span>
               </button>
 
-              {/* タブ 4.5: P-SW */}
+              {/* タブ 4.5: スイープ */}
               <button
                 onClick={() => {
                   setActiveRightTab('pitch_sweep');
@@ -962,13 +962,13 @@ function App() {
                     ? 'bg-[#1E1E1E] text-zinc-100 border-[#00A8FF] font-semibold'
                     : 'text-zinc-400 border-transparent hover:text-zinc-200 hover:bg-[#333333]'
                 }`}
-                title="Pitch Sweep Editor (ピッチスイープ・ベンド)"
+                title="ピッチスイープエディタ (@PS 連続音程変化)"
               >
                 <Zap className={`w-3.5 h-3.5 shrink-0 ${activeRightTab === 'pitch_sweep' ? 'text-[#00A8FF]' : 'text-zinc-400'}`} />
-                <span className="tracking-tight">P-SW</span>
+                <span className="tracking-tight">スイープ</span>
               </button>
 
-              {/* タブ 5: SETUP */}
+              {/* タブ 5: 曲設定 */}
               <button
                 onClick={() => {
                   setActiveRightTab('song_setup');
@@ -979,13 +979,13 @@ function App() {
                     ? 'bg-[#1E1E1E] text-zinc-100 border-[#00A8FF] font-semibold'
                     : 'text-zinc-400 border-transparent hover:text-zinc-200 hover:bg-[#333333]'
                 }`}
-                title="Song Setup & Header Directives (#TITLE, #OPM 等の楽曲設定)"
+                title="楽曲設定 (#TITLE, #OPM, #OCTAVE 等のヘッダー設定)"
               >
                 <Music className={`w-3.5 h-3.5 shrink-0 ${activeRightTab === 'song_setup' ? 'text-[#00A8FF]' : 'text-zinc-400'}`} />
-                <span className="tracking-tight">SETUP</span>
+                <span className="tracking-tight">曲設定</span>
               </button>
 
-              {/* タブ 6: TRANSFORM */}
+              {/* タブ 6: 一括変換 */}
               <button
                 onClick={() => {
                   setActiveRightTab('mml_tools');
@@ -996,13 +996,13 @@ function App() {
                     ? 'bg-[#1E1E1E] text-zinc-100 border-[#00A8FF] font-semibold'
                     : 'text-zinc-400 border-transparent hover:text-zinc-200 hover:bg-[#333333]'
                 }`}
-                title="MML Transform (オクターブ・移調・音量スケーリング・チャンネル一括置換)"
+                title="MML 一括変換 (移調・オクターブ・音量調整・チャンネル置換)"
               >
                 <Wand2 className={`w-3.5 h-3.5 shrink-0 ${activeRightTab === 'mml_tools' ? 'text-[#00A8FF]' : 'text-zinc-400'}`} />
-                <span className="tracking-tight">TRANSFORM</span>
+                <span className="tracking-tight">一括変換</span>
               </button>
 
-              {/* タブ 7: SETTINGS (右端固定アイコンボタン) */}
+              {/* タブ 7: 設定 (右端固定アイコンボタン) */}
               <button
                 onClick={() => {
                   setActiveRightTab('settings');
@@ -1013,10 +1013,10 @@ function App() {
                     ? 'bg-[#1E1E1E] text-zinc-100 border-[#00A8FF] font-semibold'
                     : 'text-zinc-400 border-transparent hover:text-zinc-200 hover:bg-[#333333]'
                 }`}
-                title="Application Preferences & Credits (環境設定・演奏エンジン・リスペクト先)"
+                title="環境設定・演奏エンジン・クレジット情報"
               >
                 <Settings className={`w-3.5 h-3.5 shrink-0 ${activeRightTab === 'settings' ? 'text-[#00A8FF]' : 'text-zinc-400'}`} />
-                <span className="hidden xl:inline tracking-tight">SETTINGS</span>
+                <span className="hidden xl:inline tracking-tight">設定</span>
               </button>
             </div>
             
@@ -1048,15 +1048,15 @@ function App() {
                 ) : (
                   <div className="flex-grow p-6 flex flex-col items-center justify-center text-slate-400 font-mono text-xs">
                     <div className="text-center p-6 border border-dashed border-slate-800 rounded bg-slate-950/40 max-w-md">
-                      <div className="text-red-400 font-bold mb-1">ACZ-8BS1MZ (YM2151) IS DISABLED</div>
+                      <div className="text-red-400 font-bold mb-1">ACZ-8BS1MZ (YM2151 FM音源ボード) は現在無効です</div>
                       <p className="text-slate-500 mb-3">
-                        The FM sound board (ACZ-8BS1MZ by @poyokoma_danna) is disabled in the SONG SETUP tab.
+                        FM音源ボード（ACZ-8BS1MZ / ぽよこまだんな氏）は「曲設定」タブで OFF になっています。
                       </p>
                       <button
                         onClick={() => setEnableYM2151(true)}
                         className="px-3 py-1 bg-cyan-950 text-cyan-300 border border-cyan-700 rounded hover:bg-cyan-900 transition-colors cursor-pointer"
                       >
-                        Enable ACZ-8BS1MZ Sound Board
+                        ACZ-8BS1MZ を有効にする (#OPM ON)
                       </button>
                     </div>
                   </div>
@@ -1183,7 +1183,7 @@ function App() {
             title="Copyright & Respects / Credits"
           >
             <span>{APP_COPYRIGHT}</span>
-            <span className="text-zinc-400 text-[10px]">(Credits & Respects)</span>
+            <span className="text-zinc-400 text-[10px]">(クレジット & リスペクト)</span>
           </button>
         </div>
       </footer>

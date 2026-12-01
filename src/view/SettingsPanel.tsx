@@ -51,11 +51,11 @@ export function SettingsPanel({ onGoToSongSetup, onOpenAbout, playbackMode, onCh
         <div className="flex items-center gap-2.5">
           <Settings className="w-4 h-4 text-[#00A8FF]" />
           <h2 className="text-xs font-semibold text-zinc-200 tracking-wide">
-            APPLICATION PREFERENCES
+            環境設定
           </h2>
         </div>
         <span className="text-[10px] text-zinc-400 px-2 py-0.5 rounded bg-zinc-800/80 border border-white/10 font-medium">
-          PREVIEW
+          IDE設定
         </span>
       </div>
 
@@ -64,7 +64,7 @@ export function SettingsPanel({ onGoToSongSetup, onOpenAbout, playbackMode, onCh
         <div>
           <div className="text-[11px] font-semibold text-zinc-400 tracking-wider mb-2 flex items-center gap-1.5 border-b border-[#333333] pb-1">
             <Cpu className="w-3.5 h-3.5 text-zinc-500" />
-            <span>PLAYBACK ENGINE</span>
+            <span>演奏エンジン</span>
           </div>
 
           <div className="grid grid-cols-1 gap-2">
@@ -126,7 +126,7 @@ export function SettingsPanel({ onGoToSongSetup, onOpenAbout, playbackMode, onCh
                   楽曲に関する設定（#TITLE, #OPM, #OCTAVE 等）をお探しですか？
                 </div>
                 <div className="text-[10px] text-zinc-400">
-                  曲ごとのヘッダーディレクティブは「SONG SETUP」タブで設定可能です。
+                  曲ごとのヘッダー定義は「曲設定」タブで変更できます。
                 </div>
               </div>
             </div>
@@ -135,7 +135,7 @@ export function SettingsPanel({ onGoToSongSetup, onOpenAbout, playbackMode, onCh
                 onClick={onGoToSongSetup}
                 className="h-6 px-2.5 rounded bg-[#333333] hover:bg-[#3D3D3D] text-[#00A8FF] hover:text-[#33BFFF] border border-[#484848] text-[10px] font-bold transition-colors cursor-pointer shrink-0 ml-3"
               >
-                SONG SETUP を開く ➔
+                曲設定を開く ➔
               </button>
             )}
           </div>
@@ -145,7 +145,7 @@ export function SettingsPanel({ onGoToSongSetup, onOpenAbout, playbackMode, onCh
         <div>
           <div className="text-[11px] font-semibold text-zinc-400 tracking-wider mb-2 flex items-center gap-1.5 border-b border-[#333333] pb-1">
             <Sparkles className="w-3.5 h-3.5 text-zinc-500" />
-            <span>PLANNED PREFERENCE MODULES (実装予定項目)</span>
+            <span>今後の実装予定項目</span>
           </div>
 
           <div className="grid grid-cols-1 gap-2.5">
@@ -154,12 +154,12 @@ export function SettingsPanel({ onGoToSongSetup, onOpenAbout, playbackMode, onCh
               <div className="flex items-center gap-2.5">
                 <Keyboard className="w-4 h-4 text-zinc-400" />
                 <div>
-                  <div className="text-xs font-semibold text-zinc-200">KEYBINDINGS & SHORTCUTS</div>
+                  <div className="text-xs font-semibold text-zinc-200">キーバインド & ショートカット</div>
                   <div className="text-[10px] text-zinc-400">VS Code / Sublime / Emacs 風キーバインドの切替機能</div>
                 </div>
               </div>
               <span className="text-[9px] px-2 py-0.5 rounded bg-[#2E2E2E] text-zinc-400 border border-[#404040]">
-                COMING SOON
+                準備中
               </span>
             </div>
 
@@ -168,12 +168,12 @@ export function SettingsPanel({ onGoToSongSetup, onOpenAbout, playbackMode, onCh
               <div className="flex items-center gap-2.5">
                 <Palette className="w-4 h-4 text-zinc-400" />
                 <div>
-                  <div className="text-xs font-semibold text-zinc-200">THEMES & SYNTAX COLORS</div>
+                  <div className="text-xs font-semibold text-zinc-200">テーマ & シンタックス配色</div>
                   <div className="text-[10px] text-zinc-400">エディタ配色のカスタマイズ、フォント変更</div>
                 </div>
               </div>
               <span className="text-[9px] px-2 py-0.5 rounded bg-[#2E2E2E] text-zinc-400 border border-[#404040]">
-                COMING SOON
+                準備中
               </span>
             </div>
 
@@ -182,12 +182,12 @@ export function SettingsPanel({ onGoToSongSetup, onOpenAbout, playbackMode, onCh
               <div className="flex items-center gap-2.5">
                 <Volume2 className="w-4 h-4 text-zinc-400" />
                 <div>
-                  <div className="text-xs font-semibold text-zinc-200">AUDIO & MIDI HARDWARE ROUTING</div>
+                  <div className="text-xs font-semibold text-zinc-200">オーディオ & MIDI デバイス設定</div>
                   <div className="text-[10px] text-zinc-400">外部MIDIキーボード入力、オーディオ出力先デバイス選択</div>
                 </div>
               </div>
               <span className="text-[9px] px-2 py-0.5 rounded bg-[#2E2E2E] text-zinc-400 border border-[#404040]">
-                COMING SOON
+                準備中
               </span>
             </div>
           </div>
@@ -216,7 +216,7 @@ export function SettingsPanel({ onGoToSongSetup, onOpenAbout, playbackMode, onCh
               className="h-7 px-3 rounded bg-[#00A8FF]/15 hover:bg-[#00A8FF]/25 text-[#00A8FF] hover:text-[#55c8ff] border border-[#00A8FF]/40 text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
             >
               <Heart className="w-3.5 h-3.5 text-red-400 fill-red-400/40" />
-              <span>SPECIAL THANKS & RESPECTS (クレジット詳細) を開く</span>
+              <span>クレジット & リスペクト詳細を開く</span>
             </button>
           )}
         </div>

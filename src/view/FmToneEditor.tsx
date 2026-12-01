@@ -854,7 +854,7 @@ function OperatorPanel({
             title={isSelected ? "Click to deselect | Shift/Ctrl + Click: Multi-select" : "Click to select | Shift/Ctrl + Click: Multi-select"}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-cyan-400 animate-pulse' : 'bg-zinc-500'}`} />
-            <span>{isSelected ? 'SELECTED' : 'SELECT'}</span>
+            <span>{isSelected ? '選択中' : '選択'}</span>
           </button>
 
           <span className={`font-semibold text-xs tracking-wide ${isSelected ? 'text-cyan-200 font-bold' : 'text-zinc-100'}`}>
@@ -867,7 +867,7 @@ function OperatorPanel({
               : 'bg-[#222222] text-zinc-400'
               }`}
           >
-            {isCarrier ? 'CARRIER [OUT]' : 'MODULATOR'}
+            {isCarrier ? 'CARRIER [出力]' : 'MODULATOR'}
           </span>
         </div>
 
@@ -880,7 +880,7 @@ function OperatorPanel({
               ? 'bg-[#3A3A3A] text-red-400 border-red-500/60 shadow-xs'
               : 'bg-[#383838] text-zinc-400 border-[#484848] hover:text-zinc-200 hover:bg-[#444444]'
               }`}
-            title="Mute this operator in preview"
+            title="試聴時にこのオペレータをミュート"
           >
             M
           </button>
@@ -892,7 +892,7 @@ function OperatorPanel({
               ? 'bg-[#00A8FF]/20 text-[#00A8FF] border-[#00A8FF] shadow-xs font-bold'
               : 'bg-[#383838] text-zinc-400 border-[#484848] hover:text-zinc-200 hover:bg-[#444444]'
               }`}
-            title="Solo this operator in preview"
+            title="試聴時にこのオペレータのみソロ再生"
           >
             S
           </button>
@@ -901,10 +901,10 @@ function OperatorPanel({
           <button
             onClick={onCopy}
             className="px-2 h-6 rounded text-xs bg-[#383838] text-zinc-300 border border-[#484848] hover:text-white hover:bg-[#444444] transition-colors cursor-pointer flex items-center gap-1"
-            title="Copy this operator parameters"
+            title="このオペレータのパラメータをコピー"
           >
             <Copy className="w-3 h-3 text-zinc-400" />
-            <span className="text-[10px]">COPY</span>
+            <span className="text-[10px]">コピー</span>
           </button>
 
           {/* ペースト */}
@@ -915,10 +915,10 @@ function OperatorPanel({
               ? 'bg-[#383838] text-[#00A8FF] border-[#00A8FF]/50 hover:bg-[#444444] cursor-pointer'
               : 'bg-[#222222] text-zinc-600 border-[#333333] cursor-not-allowed'
               }`}
-            title="Paste copied parameters"
+            title="コピーしたパラメータを貼り付け"
           >
             <ClipboardPaste className="w-3 h-3" />
-            <span className="text-[10px]">PASTE</span>
+            <span className="text-[10px]">貼付</span>
           </button>
         </div>
       </div>
@@ -1486,10 +1486,10 @@ export function FmToneEditor({
           <div className="flex items-center gap-2.5">
             <AudioWaveform className="w-4 h-4 text-[#00A8FF]" />
             <h2 className="text-xs font-semibold text-zinc-200 tracking-wide">
-              FM TONE EDITOR
+              FM 音色エディタ
             </h2>
             <span className="text-[10px] text-zinc-400 px-2 py-0.5 rounded bg-zinc-800 border border-white/10 font-medium">
-              YM2151(OPM) 4-OPERATOR FM
+              YM2151 (OPM) 4OP FM
             </span>
             {/* 音色番号 (@ID) 指定 & MML定義状態 (左寄せ配置) */}
             <div className="flex items-center ml-2 border-l border-white/10 pl-2.5">
@@ -1506,13 +1506,13 @@ export function FmToneEditor({
             </div>
             {/* 音色名 (NAME) 入力欄 */}
             <div className="flex items-center gap-1.5 ml-2 border-l border-white/10 pl-2.5">
-              <span className="text-[10px] text-zinc-500 font-medium shrink-0">NAME:</span>
+              <span className="text-[10px] text-zinc-500 font-medium shrink-0">音色名:</span>
               <input
                 type="text"
                 value={toneData.name}
                 onChange={(e) => setToneData(prev => ({ ...prev, name: e.target.value }))}
                 className="h-6 w-32 px-2 text-xs bg-zinc-900 border border-white/10 rounded text-zinc-100 focus:border-[#00A8FF] focus:outline-none font-mono placeholder:text-zinc-600"
-                placeholder="Tone Name"
+                placeholder="音色名"
                 title="音色名 (MMLに /* NAME: ... */ として記録)"
               />
             </div>
@@ -1567,7 +1567,7 @@ export function FmToneEditor({
         {/* 2行目: プリセット選択 (左詰め・非トグル選択のアクションボタン) */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-zinc-500 text-[10px] font-medium shrink-0">PRESET:</span>
+            <span className="text-zinc-500 text-[10px] font-medium shrink-0">プリセット:</span>
             <div className="flex flex-wrap items-center gap-1">
               {BASE_FM_PRESET_TONES.map(p => (
                 <button
@@ -1612,9 +1612,9 @@ export function FmToneEditor({
         {/* アルゴリズム 0〜7 選択トグルボタン */}
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-medium text-zinc-400">ALGORITHM (ALG):</span>
+            <span className="text-[11px] font-medium text-zinc-400">アルゴリズム (ALG):</span>
             <span className="text-[10px] text-zinc-500">
-              [ALG {toneData.alg}] {toneData.alg === 7 ? 'All Parallel' : toneData.alg === 0 ? 'Full Serial' : 'Branch/Cascade'}
+              [ALG {toneData.alg}] {toneData.alg === 7 ? '全並列 (4キャリア)' : toneData.alg === 0 ? '直列 (4段)' : '分岐・複合'}
             </span>
           </div>
           <div className="flex items-center gap-1.5 overflow-x-auto max-w-full pb-0.5">
@@ -1648,7 +1648,7 @@ export function FmToneEditor({
         {/* フィードバック (FB: 0〜7) */}
         <div className="flex flex-col gap-1.5 bg-[#0c0d12] p-2.5 rounded border border-white/[0.06]">
           <div className="flex items-center justify-between gap-3 text-[11px]">
-            <span className="text-zinc-400 font-medium">FEEDBACK (FB):</span>
+            <span className="text-zinc-400 font-medium">フィードバック (FB):</span>
             <span className="text-cyan-300 font-semibold px-1.5 py-0.2 rounded bg-zinc-900 border border-white/10">
               {toneData.fb}
             </span>
@@ -1689,12 +1689,12 @@ export function FmToneEditor({
         {/* マルチOP編集コントロールバー */}
         <div className="flex items-center justify-between px-3 py-1.5 rounded-md bg-[#12131a] border border-white/[0.08] text-[11px] shadow-xs">
           <div className="flex items-center gap-2">
-            <span className="text-zinc-400 font-medium">MULTI-OP EDIT:</span>
+            <span className="text-zinc-400 font-medium">複数OP同時編集:</span>
             {selectedOps.filter(Boolean).length > 0 ? (
               <div className="flex items-center gap-2">
                 <span className="px-2 py-0.5 rounded bg-cyan-950/80 text-cyan-300 border border-cyan-500/40 font-semibold text-[10px] flex items-center gap-1.5 shadow-xs">
                   <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                  {selectedOps.filter(Boolean).length} OPs SELECTED (LINKED)
+                  {selectedOps.filter(Boolean).length} OP 選択中 (連動)
                 </span>
                 <span className="text-zinc-400 text-[10px] hidden sm:inline">
                   ※数値直接入力: その値に一括変化 / 上下ボタン・グラフドラッグ: 相対変化
@@ -1712,18 +1712,18 @@ export function FmToneEditor({
               type="button"
               onClick={selectAllOps}
               className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white border border-white/10 text-[10px] transition-colors cursor-pointer"
-              title="Select all 4 operators"
+              title="全4オペレータを選択"
             >
-              SELECT ALL
+              すべて選択
             </button>
             <button
               type="button"
               onClick={clearSelectOps}
               disabled={selectedOps.filter(Boolean).length === 0}
               className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white disabled:opacity-30 border border-white/10 text-[10px] transition-colors cursor-pointer"
-              title="Clear operator selection"
+              title="オペレータ選択を解除"
             >
-              CLEAR
+              解除
             </button>
           </div>
         </div>

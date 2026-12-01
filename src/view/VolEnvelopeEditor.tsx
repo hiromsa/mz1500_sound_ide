@@ -14,6 +14,11 @@ import {
 import { isIdDefined, loadVolEnvDefinition } from '../utils/mmlDefinitionLoader';
 import { DefinitionIdInput } from './DefinitionIdInput';
 import { TestNoteButton } from './components/TestNoteButton';
+import {
+  EnvelopeLengthHandle,
+  EnvelopeMarkerLane,
+} from './components/EnvelopeTimelineControls';
+import { formatEnvelopeDuration } from '../utils/envelopeDuration';
 import { virtualSynth } from '../utils/virtualSynth';
 import { MmlLiveDock } from './MmlLiveDock';
 
@@ -30,25 +35,25 @@ interface EnvelopePreset {
 
 const PRESETS: Record<string, EnvelopePreset> = {
   piano: {
-    name: 'PIANO (DECAY)',
+    name: 'ピアノ (減衰)',
     data: [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     loopPoint: -1,
     releasePoint: 16,
   },
   organ: {
-    name: 'ORGAN (SUSTAIN)',
+    name: 'オルガン (持続)',
     data: [15, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 12, 10, 8, 6, 4, 2, 1, 0, 0, 0, 0, 0],
     loopPoint: 4,
     releasePoint: 20,
   },
   strings: {
-    name: 'SLOW ATTACK',
+    name: 'ゆっくり立上り',
     data: [1, 2, 4, 6, 8, 10, 12, 14, 15, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 14, 12, 10, 8, 6, 4, 2, 1, 0, 0, 0, 0, 0],
     loopPoint: 8,
     releasePoint: 20,
   },
   pluck: {
-    name: 'SHORT PLUCK',
+    name: '短い撥弦',
     data: [15, 11, 7, 4, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
     loopPoint: -1,
     releasePoint: 4,
@@ -174,6 +179,8 @@ export function VolEnvelopeEditor({
   const isDraggingRef = useRef<boolean>(false);
   // ドラッグ時の直前ポイント（素早いドラッグ時のステップ抜け防止・線形補間用）
   const lastDrawnPosRef = useRef<{ step: number; vol: number } | null>(null);
+  // Shift + クリック直線補間用の直近確定ポイント
+  const lastCommittedPosRef = useRef<{ step: number; vol: number } | null>(null);
 
   // スペースキードラッグスクロール（ハンドツール/パン）用ステート・Ref
   const [isSpacePressed, setIsSpacePressed] = useState<boolean>(false);
@@ -491,9 +498,20 @@ export function VolEnvelopeEditor({
     }
 
     isDraggingRef.current = true;
-    lastDrawnPosRef.current = pos;
     setHoveredPos(pos);
-    setStepVolume(pos.step, pos.vol);
+
+    if (e.shiftKey && lastCommittedPosRef.current) {
+      applyVolumeInterpolated(
+        lastCommittedPosRef.current.step,
+        lastCommittedPosRef.current.vol,
+        pos.step,
+        pos.vol,
+      );
+    } else {
+      setStepVolume(pos.step, pos.vol);
+    }
+    lastDrawnPosRef.current = pos;
+    lastCommittedPosRef.current = pos;
   };
 
   // バーコンテナ上のポインター移動 (ホバー追従 & ドラッグ補間描画)
@@ -515,6 +533,7 @@ export function VolEnvelopeEditor({
         setStepVolume(pos.step, pos.vol);
       }
       lastDrawnPosRef.current = pos;
+      lastCommittedPosRef.current = pos;
     }
   };
 
@@ -545,24 +564,6 @@ export function VolEnvelopeEditor({
       e.preventDefault();
       e.stopPropagation();
       startPan(e.clientX);
-    }
-  };
-
-  // ループポイントの直接トグル指定
-  const handleToggleLoopPoint = (stepIdx: number) => {
-    if (loopPoint === stepIdx) {
-      setLoopPoint(-1); // 解除
-    } else {
-      setLoopPoint(stepIdx);
-    }
-  };
-
-  // リリースポイントの直接トグル指定
-  const handleToggleReleasePoint = (stepIdx: number) => {
-    if (releasePoint === stepIdx) {
-      setReleasePoint(-1); // 解除
-    } else {
-      setReleasePoint(stepIdx);
     }
   };
 
@@ -695,7 +696,7 @@ export function VolEnvelopeEditor({
           <div className="flex items-center gap-2.5">
             <TrendingUp className="w-4 h-4 text-[#00A8FF]" />
             <h2 className="text-xs font-semibold text-zinc-200 tracking-wide">
-              VOLUME ENVELOPE EDITOR
+              音量エンベロープ エディタ (@VE)
             </h2>
             <span className="text-[10px] text-zinc-400 px-2 py-0.5 rounded bg-zinc-800/80 border border-white/10 font-medium">
               DCSG (SN76489)
@@ -716,13 +717,13 @@ export function VolEnvelopeEditor({
             </div>
             {/* エンベロープ名 (NAME) 入力欄 */}
             <div className="flex items-center gap-1.5 ml-2 border-l border-white/10 pl-2.5">
-              <span className="text-[10px] text-zinc-500 font-medium shrink-0">NAME:</span>
+              <span className="text-[10px] text-zinc-500 font-medium shrink-0">名前:</span>
               <input
                 type="text"
                 value={envName}
                 onChange={(e) => setEnvName(e.target.value)}
                 className="h-6 w-32 px-2 text-xs bg-zinc-900 border border-white/10 rounded text-zinc-100 focus:border-[#00A8FF] focus:outline-none font-mono placeholder:text-zinc-600"
-                placeholder="Env Name"
+                placeholder="エンベロープ名"
                 title="音量エンベロープ名 (MMLに /* NAME: ... */ として記録)"
               />
             </div>
@@ -736,7 +737,7 @@ export function VolEnvelopeEditor({
               onStop={handleStopOrRelease}
               midiNote={testMidiNote}
               onChangeNote={onChangeTestMidiNote}
-              title="Play Volume Envelope Preview"
+              title="音量エンベロープを試聴"
             />
             {/* MMLに反映ボタン (onApplyToMml が設定されている場合のみ表示) */}
             {onApplyToMml && (
@@ -756,7 +757,7 @@ export function VolEnvelopeEditor({
         {/* プリセットセレクタ & L/Rステータス */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/[0.05]">
           <div className="flex items-center gap-2">
-            <span className="text-zinc-500 text-[10px] font-medium shrink-0">PRESET:</span>
+            <span className="text-zinc-500 text-[10px] font-medium shrink-0">プリセット:</span>
             <div className="flex flex-wrap gap-1">
               {Object.entries(PRESETS).map(([key, p]) => (
                 <button
@@ -772,38 +773,38 @@ export function VolEnvelopeEditor({
 
           <div className="flex items-center gap-3 text-xs">
             <div className="flex items-center gap-1.5">
-              <span className="text-zinc-500 font-medium text-[10px]">| LOOP:</span>
+              <span className="text-zinc-500 font-medium text-[10px]">| ループ:</span>
               {loopPoint >= 0 ? (
                 <span className="px-2 h-5 rounded bg-cyan-950/40 text-cyan-300 border border-cyan-500/40 font-medium flex items-center gap-1 text-[10px]">
-                  STEP {loopPoint}
+                  位置 {loopPoint}
                   <button 
                     onClick={() => setLoopPoint(-1)} 
                     className="hover:text-red-400 text-zinc-400 p-0.5 rounded cursor-pointer" 
-                    title="Clear Loop Point"
+                    title="ループ位置を解除"
                   >
                     <X className="w-2.5 h-2.5" />
                   </button>
                 </span>
               ) : (
-                <span className="text-zinc-600 text-[10px]">NONE</span>
+                <span className="text-zinc-600 text-[10px]">なし</span>
               )}
             </div>
 
             <div className="flex items-center gap-1.5">
-              <span className="text-zinc-500 font-medium text-[10px]">{'>'} RELEASE:</span>
+              <span className="text-zinc-500 font-medium text-[10px]">{'>'} リリース:</span>
               {releasePoint >= 0 ? (
                 <span className="px-2 h-5 rounded bg-amber-950/40 text-amber-300 border border-amber-500/40 font-medium flex items-center gap-1 text-[10px]">
-                  STEP {releasePoint}
+                  位置 {releasePoint}
                   <button 
                     onClick={() => setReleasePoint(-1)} 
                     className="hover:text-amber-200 text-zinc-400 p-0.5 rounded cursor-pointer" 
-                    title="Clear Release Point"
+                    title="リリース位置を解除"
                   >
                     <X className="w-2.5 h-2.5" />
                   </button>
                 </span>
               ) : (
-                <span className="text-zinc-600 text-[10px]">NONE</span>
+                <span className="text-zinc-600 text-[10px]">なし</span>
               )}
             </div>
           </div>
@@ -814,7 +815,7 @@ export function VolEnvelopeEditor({
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[#12131a] p-2.5 rounded-lg border border-white/[0.08] text-xs shrink-0 shadow-xs">
         {/* 長さ変更 */}
         <div className="flex items-center gap-2">
-          <span className="text-zinc-500 text-[10px] font-medium">LENGTH:</span>
+          <span className="text-zinc-500 text-[10px] font-medium">長さ:</span>
           <div className="flex items-center gap-1">
             {[16, 32, 64, 128].map(len => (
               <button
@@ -825,7 +826,7 @@ export function VolEnvelopeEditor({
                     ? 'bg-zinc-700 text-white border-white/20'
                     : 'bg-zinc-900/60 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border-white/[0.06]'
                 }`}
-                title={`Set length to ${len} frames`}
+                title={`長さを ${len} フレーム (${formatEnvelopeDuration(len)}) に設定`}
               >
                 {len}F{len === 32 ? '*' : ''}
               </button>
@@ -837,16 +838,24 @@ export function VolEnvelopeEditor({
               onClick={() => changeLength(envData.length - 1)}
               disabled={envData.length <= 2}
               className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 disabled:opacity-20 border border-white/10 font-bold cursor-pointer"
-              title="Decrease 1 frame"
+              title="1フレーム短くする"
             >
               -
             </button>
-            <span className="font-semibold text-zinc-200 min-w-[34px] text-center text-xs font-mono">{envData.length}F</span>
+            <span
+              className="font-semibold text-zinc-200 min-w-[34px] text-center text-xs font-mono"
+              title="グラフ右端のハンドルを左右ドラッグしても長さを変更できます"
+            >
+              {envData.length}F
+            </span>
+            <span className="text-[10px] text-zinc-500 font-mono">
+              ({formatEnvelopeDuration(envData.length)})
+            </span>
             <button
               onClick={() => changeLength(envData.length + 1)}
               disabled={envData.length >= MAX_FRAMES}
               className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 disabled:opacity-20 border border-white/10 font-bold cursor-pointer"
-              title="Increase 1 frame"
+              title="1フレーム長くする"
             >
               +
             </button>
@@ -855,77 +864,77 @@ export function VolEnvelopeEditor({
 
         {/* プロDAW 波形クイック編集ツール */}
         <div className="flex items-center gap-1 border-l border-white/[0.08] pl-2.5">
-          <span className="text-zinc-500 text-[10px] font-medium mr-1">TOOLS:</span>
+          <span className="text-zinc-500 text-[10px] font-medium mr-1">波形:</span>
           <button
             onClick={handleRampUp}
             className="h-5 px-1.5 rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] text-[10px] font-medium cursor-pointer transition-colors flex items-center gap-1"
-            title="Generate Linear Ramp Up (0 -> 15)"
+            title="0 → 15 の直線的な立ち上がりカーブを生成"
           >
             <TrendingUp className="w-3 h-3" />
-            <span>RAMP ↗</span>
+            <span>上り坂</span>
           </button>
           <button
             onClick={handleRampDown}
             className="h-5 px-1.5 rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] text-[10px] font-medium cursor-pointer transition-colors flex items-center gap-1"
-            title="Generate Linear Ramp Down (15 -> 0)"
+            title="15 → 0 の直線的な減衰カーブを生成"
           >
             <TrendingDown className="w-3 h-3" />
-            <span>RAMP ↘</span>
+            <span>下り坂</span>
           </button>
           <button
             onClick={handleFlipHorizontal}
             className="h-5 px-1.5 rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] text-[10px] font-medium cursor-pointer transition-colors flex items-center gap-1"
-            title="Flip Horizontally (Reverse Timeline)"
+            title="時間軸を左右反転（逆再生）"
           >
             <FlipHorizontal className="w-3 h-3" />
-            <span>FLIP</span>
+            <span>左右反転</span>
           </button>
           <button
             onClick={handleInvertVolume}
             className="h-5 px-1.5 rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] text-[10px] font-medium cursor-pointer transition-colors flex items-center gap-1"
-            title="Invert Volume (15 - vol)"
+            title="音量レベルを上下反転 (15 - 値)"
           >
             <ArrowUpDown className="w-3 h-3" />
-            <span>INVERT</span>
+            <span>上下反転</span>
           </button>
           <button
             onClick={handleClearAll}
             className="h-5 px-1.5 rounded bg-zinc-900/80 hover:bg-red-950/80 hover:text-red-400 text-zinc-400 border border-white/[0.06] text-[10px] font-medium cursor-pointer transition-colors flex items-center gap-1"
-            title="Clear all to 0"
+            title="すべて 0 (無音) にクリア"
           >
             <Trash2 className="w-3 h-3" />
-            <span>CLEAR</span>
+            <span>クリア</span>
           </button>
         </div>
 
         {/* 値の上下左右シフト (SHIFT) */}
         <div className="flex items-center gap-1 border-l border-white/[0.08] pl-2.5">
-          <span className="text-zinc-500 text-[10px] font-medium mr-0.5">SHIFT:</span>
+          <span className="text-zinc-500 text-[10px] font-medium mr-0.5">移動:</span>
           <button
             onClick={handleShiftLeft}
             className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] transition-colors cursor-pointer"
-            title="Shift Left (1 Frame, duplicate right end)"
+            title="左へ1ステップずらす"
           >
             <ArrowLeft className="w-3 h-3" />
           </button>
           <button
             onClick={handleShiftRight}
             className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] transition-colors cursor-pointer"
-            title="Shift Right (1 Frame, duplicate left end)"
+            title="右へ1ステップずらす"
           >
             <ArrowRight className="w-3 h-3" />
           </button>
           <button
             onClick={handleShiftUp}
             className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] transition-colors cursor-pointer"
-            title="Shift Up (+1)"
+            title="全体の音量を +1 上げる"
           >
             <ArrowUp className="w-3 h-3" />
           </button>
           <button
             onClick={handleShiftDown}
             className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] transition-colors cursor-pointer"
-            title="Shift Down (-1)"
+            title="全体の音量を -1 下げる"
           >
             <ArrowDown className="w-3 h-3" />
           </button>
@@ -933,12 +942,12 @@ export function VolEnvelopeEditor({
 
         {/* ズームコントロール & パン & カーソル位置 */}
         <div className="flex items-center gap-1.5 border-l border-white/[0.08] pl-2.5">
-          <span className="text-zinc-500 font-medium text-[10px]">ZOOM:</span>
+          <span className="text-zinc-500 font-medium text-[10px]">拡大:</span>
           <button
             onClick={() => setZoomLevel(prev => Math.max(0.6, Math.round((prev - 0.25) * 100) / 100))}
             disabled={zoomLevel <= 0.6}
             className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 disabled:opacity-20 border border-white/10 text-xs cursor-pointer"
-            title="Zoom Out (Ctrl + Wheel Down)"
+            title="縮小 (Ctrl + ホイール下)"
           >
             -
           </button>
@@ -954,7 +963,7 @@ export function VolEnvelopeEditor({
                 ? 'bg-zinc-900 text-zinc-400 border-white/10'
                 : 'bg-zinc-800 text-cyan-300 border-cyan-500/50'
             }`}
-            title="Reset Zoom to 100% & Scroll to Start"
+            title="100% に戻して先頭へスクロール"
           >
             {Math.round(zoomLevel * 100)}%
           </button>
@@ -962,7 +971,7 @@ export function VolEnvelopeEditor({
             onClick={() => setZoomLevel(prev => Math.min(3.5, Math.round((prev + 0.25) * 100) / 100))}
             disabled={zoomLevel >= 3.5}
             className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 disabled:opacity-20 border border-white/10 text-xs cursor-pointer"
-            title="Zoom In (Ctrl + Wheel Up)"
+            title="拡大 (Ctrl + ホイール上)"
           >
             +
           </button>
@@ -980,17 +989,17 @@ export function VolEnvelopeEditor({
                 ? 'bg-cyan-950/80 text-cyan-300 border-cyan-500'
                 : 'bg-zinc-900 text-zinc-500 border-white/10 hover:text-zinc-300'
             }`}
-            title="Hold Space key + drag to scroll horizontally. Click to scroll to beginning."
+            title="Spaceキーを押しながらドラッグで横スクロール。クリックで先頭へ戻ります。"
           >
-            <span>{isSpacePressed ? '✋ PANNING' : 'SPACE: PAN'}</span>
+            <span>{isSpacePressed ? '✋ 移動中' : 'Space: 移動'}</span>
           </button>
 
           {/* カーソル位置 */}
-          <div className="ml-1 px-2 py-0.5 rounded bg-[#0c0d12] border border-white/[0.06] text-xs font-mono flex items-center gap-1.5 min-w-[100px] justify-center">
-            <span className="text-zinc-500 text-[10px]">POS:</span>
+          <div className="ml-1 px-2 py-0.5 rounded bg-[#0c0d12] border border-white/[0.06] text-xs font-mono flex items-center gap-1.5 min-w-[110px] justify-center">
+            <span className="text-zinc-500 text-[10px]">位置:</span>
             {hoveredPos ? (
               <span className="text-cyan-300 font-semibold">
-                F<span className="text-zinc-200">{hoveredPos.step}</span>:V<span className="text-zinc-200">{hoveredPos.vol}</span>
+                S{hoveredPos.step}:音量{hoveredPos.vol}
               </span>
             ) : (
               <span className="text-zinc-600">--</span>
@@ -1013,26 +1022,28 @@ export function VolEnvelopeEditor({
         }`}
       >
         <div 
-          className="flex flex-col relative"
+          className="flex flex-col relative min-w-full"
           style={{ 
-            minWidth: `${Math.max(640, envData.length * columnPitch + 80)}px`,
             width: 'max-content',
           }}
         >
           {/* 上部: リージョン表示ブラケット (DAW風 ループ区間 & リリース区間) */}
-          <div className="flex items-center gap-2 h-4 mb-1 relative">
-            <span className="w-16 text-[9px] text-zinc-500 text-right shrink-0">REGION:</span>
-            <div className="flex-1 relative h-full">
+          <div className="flex items-center gap-2 h-4 mb-1 relative pr-24">
+            <span className="w-16 text-[9px] text-zinc-500 text-right shrink-0">区間:</span>
+            <div
+              className="relative h-full shrink-0"
+              style={{ width: `${Math.max(stepWidth, envData.length * columnPitch - 4)}px` }}
+            >
               {/* ループ区間ブラケット */}
               {loopPoint >= 0 && (
                 <div 
                   className="absolute top-0 bottom-0 border-t-2 border-x border-cyan-400/60 bg-cyan-500/10 rounded-t flex items-center justify-center text-[8px] font-bold text-cyan-300 tracking-wider overflow-hidden"
                   style={{
                     left: `${loopPoint * columnPitch}px`,
-                    width: `${((releasePoint >= 0 ? releasePoint : envData.length) - loopPoint) * columnPitch - 4}px`
+                    width: `${Math.max(columnPitch - 4, ((releasePoint >= 0 ? releasePoint : envData.length) - loopPoint) * columnPitch - 4)}px`
                   }}
                 >
-                  LOOP
+                  ループ区間
                 </div>
               )}
               {/* リリース区間ブラケット */}
@@ -1041,91 +1052,53 @@ export function VolEnvelopeEditor({
                   className="absolute top-0 bottom-0 border-t-2 border-x border-amber-500/50 bg-amber-500/10 rounded-t flex items-center justify-center text-[8px] font-bold text-amber-300 tracking-wider overflow-hidden"
                   style={{
                     left: `${releasePoint * columnPitch}px`,
-                    width: `${(envData.length - releasePoint) * columnPitch - 4}px`
+                    width: `${Math.max(columnPitch - 4, (envData.length - releasePoint) * columnPitch - 4)}px`
                   }}
                 >
-                  RELEASE
+                  リリース区間
                 </div>
               )}
             </div>
           </div>
 
-          {/* 上部: | (ループ) / > (リリース) 直接指定レーン */}
-          <div className="flex flex-col gap-1 z-20 pb-2 border-b border-white/[0.06] mb-2">
-            {/* | LOOP 直接指定レーン */}
-            <div className="flex items-center gap-2">
-              <span className="w-16 text-[9px] font-semibold text-cyan-400 tracking-wider text-right shrink-0">
-                | LOOP:
-              </span>
-              <div className="flex-1 flex gap-1">
-                {envData.map((_, idx) => {
-                  const isLoop = idx === loopPoint;
-                  const isHovered = hoveredPos?.step === idx;
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => handleToggleLoopPoint(idx)}
-                      style={{ width: `${stepWidth}px`, minWidth: `${stepWidth}px` }}
-                      className={`h-5 rounded text-[9px] font-bold transition-all flex items-center justify-center border shrink-0 cursor-pointer ${
-                        isLoop
-                          ? 'bg-cyan-500 text-slate-950 border-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.7)]'
-                          : isHovered
-                          ? 'bg-zinc-800 text-cyan-300 border-cyan-700/60'
-                          : 'bg-zinc-900/60 text-zinc-600 border-white/[0.04] hover:bg-zinc-800 hover:text-zinc-300'
-                      }`}
-                      title={`Click to set/clear LOOP point at Step ${idx}`}
-                    >
-                      {isLoop ? '|' : '·'}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* > RELEASE 直接指定レーン */}
-            <div className="flex items-center gap-2">
-              <span className="w-16 text-[9px] font-semibold text-amber-400 tracking-wider text-right shrink-0">
-                {'>'} RELEASE:
-              </span>
-              <div className="flex-1 flex gap-1">
-                {envData.map((_, idx) => {
-                  const isRelease = idx === releasePoint;
-                  const isHovered = hoveredPos?.step === idx;
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => handleToggleReleasePoint(idx)}
-                      style={{ width: `${stepWidth}px`, minWidth: `${stepWidth}px` }}
-                      className={`h-5 rounded text-[9px] font-bold transition-all flex items-center justify-center border shrink-0 cursor-pointer ${
-                        isRelease
-                          ? 'bg-amber-600 text-amber-50 border-amber-400 shadow-[0_0_6px_rgba(245,158,11,0.3)]'
-                          : isHovered
-                          ? 'bg-zinc-800 text-amber-300 border-amber-700/60'
-                          : 'bg-zinc-900/60 text-zinc-600 border-white/[0.04] hover:bg-zinc-800 hover:text-zinc-300'
-                      }`}
-                      title={`Click to set/clear RELEASE point at Step ${idx}`}
-                    >
-                      {isRelease ? '>' : '·'}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+          {/* 上部: | (ループ) / > (リリース) クリック＆ドラッグ指定レーン */}
+          <div className="flex flex-col gap-1 z-20 pb-2 border-b border-white/[0.06] mb-2 pr-14">
+            <EnvelopeMarkerLane
+              label="| ループ"
+              symbol="|"
+              accentColor="cyan"
+              length={envData.length}
+              stepWidth={stepWidth}
+              columnPitch={columnPitch}
+              activeStep={loopPoint}
+              hoveredStep={hoveredPos?.step ?? null}
+              onChangeStep={setLoopPoint}
+            />
+            <EnvelopeMarkerLane
+              label="> リリース"
+              symbol=">"
+              accentColor="amber"
+              length={envData.length}
+              stepWidth={stepWidth}
+              columnPitch={columnPitch}
+              activeStep={releasePoint}
+              hoveredStep={hoveredPos?.step ?? null}
+              onChangeStep={setReleasePoint}
+            />
           </div>
 
-          {/* 中央: ボリューム描画バーグラフ本体 */}
+          {/* 中央: ボリューム描画バーグラフ本体 + 右端長さドラッグハンドル */}
           <div 
-            className="flex items-center gap-2 relative z-20 my-2"
+            className="flex items-center gap-2 relative z-20 my-2 pr-24"
             style={{ minHeight: `${graphHeight}px`, height: `${graphHeight}px` }}
           >
             <span className="w-16 text-[9px] font-medium text-zinc-500 tracking-wider text-right shrink-0 self-center">
-              VOL (0-15):
+              音量 (0-15):
             </span>
             <div 
               ref={barsContainerRef}
-              className={`flex-1 h-full flex items-end gap-1 relative select-none py-1 touch-none ${
+              style={{ width: `${Math.max(stepWidth, envData.length * columnPitch - 4)}px` }}
+              className={`shrink-0 h-full flex items-end gap-1 relative select-none py-1 touch-none ${
                 isSpacePressed ? (isPanning ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-crosshair'
               }`}
               onPointerDown={handleBarsPointerDown}
@@ -1134,32 +1107,44 @@ export function VolEnvelopeEditor({
               onPointerCancel={handleBarsPointerUp}
               onPointerLeave={handleBarsPointerLeave}
             >
-              {/* リージョン背景カラー帯 (ループ区間: 薄いシアン, リリース区間: 薄いアンバー) */}
+              {/* リージョン背景カラー帯 & 縦マーカー破線 */}
               {loopPoint >= 0 && (
-                <div 
-                  className="absolute inset-y-0 bg-cyan-500/[0.03] border-x border-cyan-500/20 pointer-events-none z-0"
-                  style={{
-                    left: `${loopPoint * columnPitch}px`,
-                    width: `${((releasePoint >= 0 ? releasePoint : envData.length) - loopPoint) * columnPitch - 4}px`
-                  }}
-                />
+                <>
+                  <div 
+                    className="absolute inset-y-0 bg-cyan-500/[0.04] border-x border-cyan-500/20 pointer-events-none z-0"
+                    style={{
+                      left: `${loopPoint * columnPitch}px`,
+                      width: `${Math.max(columnPitch - 4, ((releasePoint >= 0 ? releasePoint : envData.length) - loopPoint) * columnPitch - 4)}px`
+                    }}
+                  />
+                  <div
+                    className="absolute inset-y-0 border-l-2 border-dashed border-cyan-400/75 pointer-events-none z-25"
+                    style={{ left: `${loopPoint * columnPitch}px` }}
+                  />
+                </>
               )}
               {releasePoint >= 0 && (
-                <div 
-                  className="absolute inset-y-0 bg-amber-500/[0.03] border-x border-amber-500/20 pointer-events-none z-0"
-                  style={{
-                    left: `${releasePoint * columnPitch}px`,
-                    width: `${(envData.length - releasePoint) * columnPitch - 4}px`
-                  }}
-                />
+                <>
+                  <div 
+                    className="absolute inset-y-0 bg-amber-500/[0.04] border-x border-amber-500/20 pointer-events-none z-0"
+                    style={{
+                      left: `${releasePoint * columnPitch}px`,
+                      width: `${Math.max(columnPitch - 4, (envData.length - releasePoint) * columnPitch - 4)}px`
+                    }}
+                  />
+                  <div
+                    className="absolute inset-y-0 border-l-2 border-dashed border-amber-400/75 pointer-events-none z-25"
+                    style={{ left: `${releasePoint * columnPitch}px` }}
+                  />
+                </>
               )}
 
               {/* 背景目盛線 (15, 10, 5, 0) */}
               <div className="absolute inset-x-0 inset-y-1 flex flex-col justify-between pointer-events-none z-0">
                 {[15, 10, 5, 0].map(v => (
                   <div key={v} className="border-b border-white/[0.04] flex items-center justify-between text-[8px] text-zinc-600 leading-none">
-                    <span>VOL {v}</span>
-                    <span>VOL {v}</span>
+                    <span>{v}</span>
+                    <span>{v}</span>
                   </div>
                 ))}
               </div>
@@ -1171,7 +1156,7 @@ export function VolEnvelopeEditor({
                   style={{ bottom: `${(hoveredPos.vol / 15) * 100}%` }}
                 >
                   <span className="text-[8px] font-mono text-cyan-300 bg-[#090a0f] px-1 rounded -translate-y-1/2 border border-cyan-500/30">
-                    VOL {hoveredPos.vol}
+                    音量 {hoveredPos.vol}
                   </span>
                 </div>
               )}
@@ -1233,12 +1218,22 @@ export function VolEnvelopeEditor({
                 );
               })}
             </div>
+
+            {/* 右端: ドラッグによるフレーム長直接変更ハンドル */}
+            <EnvelopeLengthHandle
+              length={envData.length}
+              minLength={2}
+              maxLength={MAX_FRAMES}
+              columnPitch={columnPitch}
+              height={graphHeight}
+              onChangeLength={changeLength}
+            />
           </div>
 
           {/* 下部: 数値 & ステップ番号 */}
-          <div className="flex items-center gap-2 z-20 pt-1.5">
+          <div className="flex items-center gap-2 z-20 pt-1.5 pr-14">
             <span className="w-16 text-[9px] text-zinc-500 text-right shrink-0">
-              FRAME:
+              ステップ:
             </span>
             <div className="flex-1 flex gap-1">
               {envData.map((vol, idx) => {
@@ -1273,15 +1268,16 @@ export function VolEnvelopeEditor({
           </div>
 
           {/* ガイド */}
-          <div className="pt-2 mt-2 border-t border-white/[0.05] flex justify-between items-center text-[9px] text-zinc-500">
-            <div className="flex items-center gap-3">
-              <span className="text-cyan-400/90">● Click/Drag bar to paint volume</span>
-              <span>● | / {'>'}: Direct Toggle</span>
-              <span className="text-zinc-400 font-mono">● Zoom: Ctrl + Wheel</span>
-              <span className="text-zinc-400 font-mono">● Pan: Space + Drag</span>
+          <div className="pt-2 mt-2 border-t border-white/[0.05] flex flex-wrap justify-between items-center gap-2 text-[9px] text-zinc-500">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-cyan-400/90">● ドラッグで描画 / Shift+クリックで直線</span>
+              <span>● 右端ハンドルを左右ドラッグで長さ変更</span>
+              <span>● | / &gt; レーン: クリック設定・ドラッグ移動</span>
+              <span className="text-zinc-400">● ホイール: ±1微調整 / Ctrl+ホイール: 拡大縮小</span>
+              <span className="text-zinc-400">● Space+ドラッグ: 横スクロール</span>
             </div>
             <div>
-              1 Frame = 1/60s | Length: 2〜128 Frames (Default: 32F) | Attenuation 0 (Mute) 〜 15 (Max)
+              1ステップ = 1/60秒 | 長さ: 2〜128F | 音量: 0(無音)〜15(最大)
             </div>
           </div>
         </div>
@@ -1289,7 +1285,7 @@ export function VolEnvelopeEditor({
 
       {/* 4. ボトムドック: MML チラ見せ & 展開編集 (LIVE MML DOCK) */}
       <MmlLiveDock
-        title="VOL ENV MML"
+        title="音量ENV MML (@VE)"
         code={generateMmlSnippet()}
         onApplyToMml={onApplyToMml ? handleApplyToMml : undefined}
       />

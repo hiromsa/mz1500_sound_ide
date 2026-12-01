@@ -374,13 +374,13 @@ export const MmlTransformPanel: React.FC<MmlTransformPanelProps> = ({
         <div className="flex items-center gap-2.5">
           <Wand2 className="w-4 h-4 text-[#00A8FF]" />
           <h2 className="text-xs font-semibold text-zinc-200 tracking-wide">
-            MML TRANSFORM
+            MML 一括変換
           </h2>
           <span className="text-[10px] text-zinc-400 px-2 py-0.5 rounded bg-zinc-800/80 border border-white/10 font-medium">
-            BATCH OPS
+            一括処理
           </span>
           <span className="text-[9px] px-1.5 py-0.2 rounded bg-[#2D2D2D] text-zinc-400 border border-[#3C3C3C] font-mono">
-            {enableYM2151 ? '17 CH (FM ON)' : '9 CH (MZ-1500 BASICS)'}
+            {enableYM2151 ? '17 CH (FM有効)' : '9 CH (標準構成)'}
           </span>
         </div>
 
@@ -393,22 +393,22 @@ export const MmlTransformPanel: React.FC<MmlTransformPanelProps> = ({
               title="MIDIファイル (.mid) をインポートしてMZ-1500音源へマッピング"
             >
               <Music2 className="w-3.5 h-3.5 text-[#00A8FF]" />
-              <span>IMPORT MIDI</span>
+              <span>MIDI取込</span>
             </button>
           )}
 
           {/* Scope 選択 */}
           <div className="flex items-center gap-1.5 bg-[#222222] border border-[#3C3C3C] px-2.5 py-1 rounded shrink-0">
             <span className="text-[10px] font-medium text-zinc-400 tracking-wide">
-              SCOPE:
+              範囲:
             </span>
             <select
               value={scope}
               onChange={(e) => setScope(e.target.value as any)}
               className="bg-transparent text-zinc-200 text-xs font-mono focus:outline-none cursor-pointer"
             >
-              <option value="track" className="bg-[#1E1E1E]">Entire Track</option>
-              <option value="selection" className="bg-[#1E1E1E]">Selection</option>
+              <option value="track" className="bg-[#1E1E1E]">トラック全体</option>
+              <option value="selection" className="bg-[#1E1E1E]">選択範囲のみ</option>
             </select>
           </div>
 
@@ -438,7 +438,7 @@ export const MmlTransformPanel: React.FC<MmlTransformPanelProps> = ({
             }`}
           >
             <Check className="w-3.5 h-3.5 stroke-[3]" />
-            <span>APPLY TO MML ({targetSummaryText})</span>
+            <span>MMLへ一括反映 ({targetSummaryText})</span>
           </button>
         </div>
       </div>
@@ -447,9 +447,9 @@ export const MmlTransformPanel: React.FC<MmlTransformPanelProps> = ({
       <div className="flex flex-col bg-[#2D2D2D] p-3 rounded-lg border border-[#3C3C3C] shadow-xs gap-2.5 shrink-0">
         <div className="flex items-center justify-between text-xs text-zinc-300 font-medium tracking-wide border-b border-[#3C3C3C] pb-2">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-zinc-100">TARGET CHANNELS</span>
+            <span className="font-semibold text-zinc-100">対象チャンネル</span>
             <span className="px-1.5 py-0.2 rounded-full bg-[#3A3A3A] text-zinc-300 text-[9px] font-medium">
-              {selectedTracks.length} / {allSelectableTracks.length} SELECTED
+              {selectedTracks.length} / {allSelectableTracks.length} 選択中
             </span>
           </div>
 
@@ -459,13 +459,13 @@ export const MmlTransformPanel: React.FC<MmlTransformPanelProps> = ({
               onClick={selectAll}
               className="h-5 px-2 text-[10px] font-medium bg-[#383838] hover:bg-[#444444] text-zinc-200 rounded border border-[#484848] transition-colors cursor-pointer"
             >
-              {enableYM2151 ? 'ALL (17ch)' : 'ALL (9ch)'}
+              {enableYM2151 ? '全選択 (17ch)' : '全選択 (9ch)'}
             </button>
             <button
               onClick={selectDcsg}
               className="h-5 px-2 text-[10px] font-medium bg-[#383838] hover:bg-[#444444] text-zinc-200 rounded border border-[#484848] transition-colors cursor-pointer"
             >
-              DCSG (9ch)
+              標準 (9ch)
             </button>
             <button
               onClick={selectFm}
@@ -475,7 +475,7 @@ export const MmlTransformPanel: React.FC<MmlTransformPanelProps> = ({
                   ? 'bg-[#383838] hover:bg-[#444444] text-zinc-200 border-[#484848]'
                   : 'bg-[#222222] text-zinc-600 border-[#333333] cursor-not-allowed opacity-40'
               }`}
-              title={!enableYM2151 ? 'FM音源ボードが無効化されています (SONG SETUPタブで有効化可能)' : undefined}
+              title={!enableYM2151 ? 'FM音源ボードが無効化されています (「曲設定」タブで有効化可能)' : undefined}
             >
               FM (8ch)
             </button>
@@ -484,7 +484,7 @@ export const MmlTransformPanel: React.FC<MmlTransformPanelProps> = ({
               className="h-5 px-2 text-[10px] font-medium bg-[#383838] hover:bg-[#444444] text-amber-300 rounded border border-[#484848] hover:border-amber-500/50 transition-colors cursor-pointer"
               title="作業用トラック W1〜W4 を選択"
             >
-              WORK (4ch)
+              作業用 (4ch)
             </button>
             <button onClick={selectOther}
               disabled={detectedOtherTracks.length === 0}
@@ -493,16 +493,16 @@ export const MmlTransformPanel: React.FC<MmlTransformPanelProps> = ({
                   ? 'bg-[#383838] hover:bg-[#444444] text-emerald-300 border-[#484848] hover:border-emerald-500/50 cursor-pointer'
                   : 'bg-[#222222] text-zinc-600 border-[#333333] cursor-not-allowed opacity-40'
               }`}
-              title="ソースから検出された他方言トラック (OTHER TRACKS: A-Z) を選択"
+              title="ソースから検出された他方言トラック (A-Z) を選択"
             >
-              OTHER{detectedOtherTracks.length > 0 ? ` (${detectedOtherTracks.length}ch)` : ''}
+              その他{detectedOtherTracks.length > 0 ? ` (${detectedOtherTracks.length}ch)` : ''}
             </button>
             <button
               onClick={clearSelection}
               className="h-5 px-2 text-[10px] font-medium bg-[#383838] hover:bg-[#444444] text-zinc-400 hover:text-zinc-200 rounded border border-[#484848] transition-colors cursor-pointer flex items-center gap-1"
             >
               <RotateCcw className="w-2.5 h-2.5" />
-              <span>CLEAR</span>
+              <span>解除</span>
             </button>
           </div>
         </div>
@@ -513,7 +513,7 @@ export const MmlTransformPanel: React.FC<MmlTransformPanelProps> = ({
           <div>
             <div className="flex items-center gap-1.5 text-[10px] text-zinc-400 mb-1">
               <span className="w-1.5 h-1.5 rounded-full bg-[#00A8FF]"></span>
-              <span>MZ-1500 BASICS (DCSG 1-2, NOISE, BEEP):</span>
+              <span>MZ-1500 標準音源 (DCSG 1-2, ノイズ, BEEP):</span>
             </div>
             <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-9 gap-1">
               {ALL_TRACKS.filter((t) => ['dcsg', 'noise', 'beep'].includes(t.category)).map((track) => {
@@ -679,7 +679,7 @@ export const MmlTransformPanel: React.FC<MmlTransformPanelProps> = ({
           <div className="flex items-center justify-between text-xs text-zinc-300 font-medium tracking-wide border-b border-[#3C3C3C] pb-2">
             <div className="flex items-center gap-2">
               <ArrowUpDown className="w-3.5 h-3.5 text-[#00A8FF]" />
-              <span className="font-semibold text-zinc-100">PITCH & VOLUME</span>
+              <span className="font-semibold text-zinc-100">音程・音量の変換</span>
             </div>
             <button
               onClick={() => {
@@ -689,17 +689,17 @@ export const MmlTransformPanel: React.FC<MmlTransformPanelProps> = ({
                 setVolumePercent(100);
               }}
               className="h-5 px-1.5 text-[10px] font-medium bg-[#383838] hover:bg-[#444444] text-zinc-400 hover:text-zinc-200 rounded border border-[#484848] transition-colors cursor-pointer flex items-center gap-1"
-              title="Reset Pitch & Volume"
+              title="音程と音量の変更値をリセット"
             >
               <RotateCcw className="w-2.5 h-2.5" />
-              <span>RESET</span>
+              <span>リセット</span>
             </button>
           </div>
 
           {/* オクターブシフト */}
           <div className="flex flex-col gap-1">
             <div className="flex justify-between text-[10px] text-zinc-400 font-medium">
-              <span>OCTAVE SHIFT:</span>
+              <span>オクターブ移動:</span>
               <span className="text-[#00A8FF] font-bold">
                 {octaveShift > 0 ? `+${octaveShift}` : octaveShift} oct
               </span>
@@ -724,9 +724,9 @@ export const MmlTransformPanel: React.FC<MmlTransformPanelProps> = ({
           {/* 半音トランスポーズ */}
           <div className="flex flex-col gap-1">
             <div className="flex justify-between text-[10px] text-zinc-400 font-medium">
-              <span>TRANSPOSE (SEMITONE):</span>
+              <span>半音移調 (トランスポーズ):</span>
               <span className="text-[#00A8FF] font-bold">
-                {semitoneShift > 0 ? `+${semitoneShift}` : semitoneShift}
+                {semitoneShift > 0 ? `+${semitoneShift}` : semitoneShift} 半音
               </span>
             </div>
             <div className="flex items-center gap-1">
@@ -749,7 +749,7 @@ export const MmlTransformPanel: React.FC<MmlTransformPanelProps> = ({
           {/* 音量スケーリング */}
           <div className="flex flex-col gap-1 pt-1 border-t border-[#3C3C3C]">
             <div className="flex justify-between text-[10px] text-zinc-400 font-medium">
-              <span>VOLUME SCALE:</span>
+              <span>音量スケール調整:</span>
               <span className="text-[#00A8FF] font-bold">
                 {volumeAdd > 0 ? `+${volumeAdd}` : volumeAdd} / {volumePercent}%
               </span>
@@ -826,7 +826,7 @@ export const MmlTransformPanel: React.FC<MmlTransformPanelProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs text-zinc-300 font-medium tracking-wide border-b border-[#3C3C3C] pb-2">
             <div className="flex items-center gap-1.5 shrink-0">
               <ArrowRightLeft className="w-3.5 h-3.5 text-[#00A8FF]" />
-              <span className="font-semibold text-zinc-100">CHANNEL OPERATIONS</span>
+              <span className="font-semibold text-zinc-100">チャンネル変換</span>
             </div>
 
             {/* サブモード切替タブ */}
@@ -840,7 +840,7 @@ export const MmlTransformPanel: React.FC<MmlTransformPanelProps> = ({
                 }`}
               >
                 <Layers className="w-2.5 h-2.5" />
-                <span>一括置換 (BATCH)</span>
+                <span>一括置換</span>
               </button>
               <button
                 onClick={() => setChannelOpTab('single')}
@@ -851,7 +851,7 @@ export const MmlTransformPanel: React.FC<MmlTransformPanelProps> = ({
                 }`}
               >
                 <Shuffle className="w-2.5 h-2.5" />
-                <span>単体/スワップ</span>
+                <span>単体/入替</span>
               </button>
             </div>
           </div>
@@ -862,7 +862,7 @@ export const MmlTransformPanel: React.FC<MmlTransformPanelProps> = ({
               {/* クイックプリセット */}
               <div className="flex flex-col gap-1">
                 <span className="text-[10px] text-zinc-400 font-medium">
-                  PRESET MAPPINGS:
+                  プリセット割当:
                 </span>
                 <div className="flex flex-wrap items-center gap-1">
                   <button

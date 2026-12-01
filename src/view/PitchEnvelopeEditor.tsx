@@ -15,6 +15,11 @@ import {
 import { isIdDefined, loadPitchEnvDefinition } from '../utils/mmlDefinitionLoader';
 import { DefinitionIdInput } from './DefinitionIdInput';
 import { TestNoteButton } from './components/TestNoteButton';
+import {
+  EnvelopeLengthHandle,
+  EnvelopeMarkerLane,
+} from './components/EnvelopeTimelineControls';
+import { formatEnvelopeDuration } from '../utils/envelopeDuration';
 import { virtualSynth } from '../utils/virtualSynth';
 import { MmlLiveDock } from './MmlLiveDock';
 
@@ -22,10 +27,10 @@ const MAX_FRAMES = 128;
 
 // 選択可能ピッチレンジ定義 (コンポーネント内でのみ使用するため非 export: fast refresh 制約回避)
 const PITCH_RANGES = [
-  { value: 7, label: '±7 (Micro/Vib)', desc: '微小デチューン・浅いビブラート' },
-  { value: 15, label: '±15 (Standard)', desc: '標準ビブラート・効果音' },
-  { value: 24, label: '±24 (Large)', desc: '深めのビブラート・ポルタメント' },
-  { value: 48, label: '±48 (Wide Bend)', desc: 'ワイドピッチベンド・急降下/急上昇' },
+  { value: 7, label: '±7 (微小/ビブ)', desc: '微小デチューン・浅いビブラート' },
+  { value: 15, label: '±15 (標準)', desc: '標準ビブラート・効果音' },
+  { value: 24, label: '±24 (大きめ)', desc: '深めのビブラート・ポルタメント' },
+  { value: 48, label: '±48 (ワイド)', desc: 'ワイドピッチベンド・急降下/急上昇' },
 ];
 
 interface PitchPreset {
@@ -38,7 +43,7 @@ interface PitchPreset {
 
 const PRESETS: Record<string, PitchPreset> = {
   vibrato_mild: {
-    name: 'VIBRATO (MILD)',
+    name: '浅めビブラート',
     desc: '自然で心地よい浅いビブラート',
     range: 7,
     data: [
@@ -49,7 +54,7 @@ const PRESETS: Record<string, PitchPreset> = {
     loopPoint: 0,
   },
   vibrato_deep: {
-    name: 'VIBRATO (DEEP)',
+    name: '深めビブラート',
     desc: '深く揺れるダイナミックなビブラート',
     range: 15,
     data: [
@@ -60,7 +65,7 @@ const PRESETS: Record<string, PitchPreset> = {
     loopPoint: 0,
   },
   delayed_vib: {
-    name: 'DELAYED VIB',
+    name: '遅れビブラート',
     desc: 'ストレート発音後にビブラート開始',
     range: 15,
     data: [
@@ -71,7 +76,7 @@ const PRESETS: Record<string, PitchPreset> = {
     loopPoint: 12,
   },
   pitch_drop: {
-    name: 'PITCH DROP',
+    name: '下降 (レーザー)',
     desc: '高音から急激に落ちるレーザー・効果音',
     range: 24,
     data: [
@@ -82,7 +87,7 @@ const PRESETS: Record<string, PitchPreset> = {
     loopPoint: -1,
   },
   pitch_up: {
-    name: 'PITCH UP',
+    name: '上昇 (ベンド)',
     desc: '低音から素早く立ち上がるベンドアップ',
     range: 24,
     data: [
@@ -93,7 +98,7 @@ const PRESETS: Record<string, PitchPreset> = {
     loopPoint: -1,
   },
   fast_trill: {
-    name: 'FAST TRILL',
+    name: '高速トリル',
     desc: '高速で2音間を行き来するトリル',
     range: 7,
     data: [
@@ -217,6 +222,7 @@ export function PitchEnvelopeEditor({
   const barsContainerRef = useRef<HTMLDivElement>(null);
   const isDraggingRef = useRef<boolean>(false);
   const lastDrawnPosRef = useRef<{ step: number; pitch: number } | null>(null);
+  const lastCommittedPosRef = useRef<{ step: number; pitch: number } | null>(null);
 
   // スペースキードラッグスクロール（ハンドツール/パン）用ステート・Ref
   const [isSpacePressed, setIsSpacePressed] = useState<boolean>(false);
@@ -551,9 +557,20 @@ export function PitchEnvelopeEditor({
     }
 
     isDraggingRef.current = true;
-    lastDrawnPosRef.current = pos;
     setHoveredPos(pos);
-    setStepPitch(pos.step, pos.pitch);
+
+    if (e.shiftKey && lastCommittedPosRef.current) {
+      applyPitchInterpolated(
+        lastCommittedPosRef.current.step,
+        lastCommittedPosRef.current.pitch,
+        pos.step,
+        pos.pitch,
+      );
+    } else {
+      setStepPitch(pos.step, pos.pitch);
+    }
+    lastDrawnPosRef.current = pos;
+    lastCommittedPosRef.current = pos;
   };
 
   // バーコンテナ上のポインター移動
@@ -575,6 +592,7 @@ export function PitchEnvelopeEditor({
         setStepPitch(pos.step, pos.pitch);
       }
       lastDrawnPosRef.current = pos;
+      lastCommittedPosRef.current = pos;
     }
   };
 
@@ -606,11 +624,6 @@ export function PitchEnvelopeEditor({
       e.stopPropagation();
       startPan(e.clientX);
     }
-  };
-
-  // ループポイントのトグル
-  const handleToggleLoopPoint = (stepIdx: number) => {
-    setLoopPoint(prev => (prev === stepIdx ? -1 : stepIdx));
   };
 
   // チップ駆動試聴停止 (即時停止)
@@ -708,10 +721,10 @@ export function PitchEnvelopeEditor({
         <div className="flex items-center gap-2.5">
           <LineChart className="w-4 h-4 text-[#00A8FF]" />
           <h2 className="text-xs font-semibold text-zinc-200 tracking-wide">
-            PITCH ENVELOPE EDITOR
+            ピッチエンベロープ エディタ (@PE)
           </h2>
           <span className="text-[10px] text-cyan-300 px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30 font-medium">
-            VIBRATO & BEND
+            ビブラート & ベンド
           </span>
           <div className="flex items-center ml-2 border-l border-white/10 pl-2.5">
             <DefinitionIdInput
@@ -728,13 +741,13 @@ export function PitchEnvelopeEditor({
           </div>
           {/* エンベロープ名 (NAME) 入力欄 */}
           <div className="flex items-center gap-1.5 ml-2 border-l border-white/10 pl-2.5">
-            <span className="text-[10px] text-zinc-500 font-medium shrink-0">NAME:</span>
+            <span className="text-[10px] text-zinc-500 font-medium shrink-0">名前:</span>
             <input
               type="text"
               value={envName}
               onChange={(e) => setEnvName(e.target.value)}
               className="h-6 w-32 px-2 text-xs bg-zinc-900 border border-white/10 rounded text-zinc-100 focus:border-[#00A8FF] focus:outline-none font-mono placeholder:text-zinc-600"
-              placeholder="Env Name"
+              placeholder="エンベロープ名"
               title="ピッチエンベロープ名 (MMLに /* NAME: ... */ として記録)"
             />
           </div>
@@ -748,7 +761,7 @@ export function PitchEnvelopeEditor({
             onStop={stopAudio}
             midiNote={testMidiNote}
             onChangeNote={onChangeTestMidiNote}
-            title="Play preview tone with pitch modulation"
+            title="ピッチエンベロープを試聴"
           />
           {/* MMLに反映ボタン (onApplyToMml が設定されている場合のみ表示) */}
           {onApplyToMml && (
@@ -767,7 +780,7 @@ export function PitchEnvelopeEditor({
         {/* プリセット選択 & ループ/リリース情報 */}
         <div className="flex flex-wrap items-center justify-between gap-2 w-full pt-2 border-t border-white/[0.06]">
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-zinc-500 text-[10px] font-medium shrink-0">PRESET:</span>
+            <span className="text-zinc-500 text-[10px] font-medium shrink-0">プリセット:</span>
             <div className="flex flex-wrap gap-1">
               {Object.entries(PRESETS).map(([key, p]) => (
                 <button
@@ -784,20 +797,20 @@ export function PitchEnvelopeEditor({
 
           <div className="flex items-center gap-3 text-xs ml-auto">
             <div className="flex items-center gap-1.5">
-              <span className="text-zinc-500 font-medium text-[10px]">| LOOP:</span>
+              <span className="text-zinc-500 font-medium text-[10px]">| ループ:</span>
               {loopPoint >= 0 ? (
                 <span className="px-2 h-5 rounded bg-cyan-950/40 text-cyan-300 border border-cyan-500/40 font-medium flex items-center gap-1 text-[10px]">
-                  STEP {loopPoint}
+                  位置 {loopPoint}
                   <button 
                     onClick={() => setLoopPoint(-1)} 
                     className="hover:text-red-400 text-zinc-400 p-0.5 rounded cursor-pointer" 
-                    title="Clear Loop Point"
+                    title="ループ位置を解除"
                   >
                     <X className="w-2.5 h-2.5" />
                   </button>
                 </span>
               ) : (
-                <span className="text-zinc-600 text-[10px]">NONE</span>
+                <span className="text-zinc-600 text-[10px]">なし</span>
               )}
             </div>
           </div>
@@ -808,7 +821,7 @@ export function PitchEnvelopeEditor({
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[#12131a] p-2.5 rounded-lg border border-white/[0.08] text-xs shrink-0 shadow-xs">
         {/* フレーム長変更 */}
         <div className="flex items-center gap-2">
-          <span className="text-zinc-500 text-[10px] font-medium">LENGTH:</span>
+          <span className="text-zinc-500 text-[10px] font-medium">長さ:</span>
           <div className="flex items-center gap-1">
             {[16, 32, 64, 128].map(len => (
               <button
@@ -819,7 +832,7 @@ export function PitchEnvelopeEditor({
                     ? 'bg-zinc-700 text-white border-white/20'
                     : 'bg-zinc-900/60 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border-white/[0.06]'
                 }`}
-                title={`Set length to ${len} frames`}
+                title={`長さを ${len} フレーム (${formatEnvelopeDuration(len)}) に設定`}
               >
                 {len}F{len === 32 ? '*' : ''}
               </button>
@@ -831,16 +844,24 @@ export function PitchEnvelopeEditor({
               onClick={() => changeLength(envData.length - 1)}
               disabled={envData.length <= 2}
               className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 disabled:opacity-20 border border-white/10 font-bold cursor-pointer"
-              title="Decrease 1 frame"
+              title="1フレーム短くする"
             >
               -
             </button>
-            <span className="font-semibold text-zinc-200 min-w-[34px] text-center text-xs font-mono">{envData.length}F</span>
+            <span
+              className="font-semibold text-zinc-200 min-w-[34px] text-center text-xs font-mono"
+              title="グラフ右端のハンドルを左右ドラッグしても長さを変更できます"
+            >
+              {envData.length}F
+            </span>
+            <span className="text-[10px] text-zinc-500 font-mono">
+              ({formatEnvelopeDuration(envData.length)})
+            </span>
             <button
               onClick={() => changeLength(envData.length + 1)}
               disabled={envData.length >= MAX_FRAMES}
               className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 disabled:opacity-20 border border-white/10 font-bold cursor-pointer"
-              title="Increase 1 frame"
+              title="1フレーム長くする"
             >
               +
             </button>
@@ -849,7 +870,7 @@ export function PitchEnvelopeEditor({
 
         {/* ピッチレンジ切替 (ダイナミックレンジ) */}
         <div className="flex items-center gap-1.5 border-l border-white/[0.08] pl-2.5">
-          <span className="text-zinc-500 text-[10px] font-medium">RANGE:</span>
+          <span className="text-zinc-500 text-[10px] font-medium">範囲:</span>
           <div className="flex items-center gap-1">
             {PITCH_RANGES.map(r => (
               <button
@@ -870,82 +891,82 @@ export function PitchEnvelopeEditor({
 
         {/* プロDAW クイック編集ツール */}
         <div className="flex items-center gap-1 border-l border-white/[0.08] pl-2.5">
-          <span className="text-zinc-500 text-[10px] font-medium mr-1">TOOLS:</span>
+          <span className="text-zinc-500 text-[10px] font-medium mr-1">波形:</span>
           {/* ビブラート自動生成 */}
           <button
             onClick={() => handleGenerateVibrato(8)}
             className="h-5 px-1.5 rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] text-[10px] font-medium cursor-pointer transition-colors flex items-center gap-1"
-            title="Generate Vibrato Sine Wave (~8 frames cycle)"
+            title="サイン波ビブラートを自動生成 (約8フレーム周期)"
           >
             <Activity className="w-3 h-3 text-cyan-400" />
-            <span>GEN VIB ~</span>
+            <span>ビブラート生成</span>
           </button>
           {/* 上下反転 (正負反転) */}
           <button
             onClick={handleInvertPitch}
             className="h-5 px-1.5 rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] text-[10px] font-medium cursor-pointer transition-colors flex items-center gap-1"
-            title="Invert Pitch (+ <-> -)"
+            title="上下反転 (プラス ⇔ マイナス)"
           >
             <ArrowUpDown className="w-3 h-3" />
-            <span>INVERT</span>
+            <span>上下反転</span>
           </button>
           {/* 左右反転 */}
           <button
             onClick={handleFlipHorizontal}
             className="h-5 px-1.5 rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] text-[10px] font-medium cursor-pointer transition-colors flex items-center gap-1"
-            title="Flip Horizontally (Reverse Timeline)"
+            title="左右反転（逆再生）"
           >
             <FlipHorizontal className="w-3 h-3" />
-            <span>FLIP</span>
+            <span>左右反転</span>
           </button>
           {/* スムース */}
           <button
             onClick={handleSmooth}
             className="h-5 px-1.5 rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] text-[10px] font-medium cursor-pointer transition-colors flex items-center gap-1"
-            title="Smooth Pitch Curve"
+            title="波形をなだらかに補間"
           >
             <RefreshCw className="w-3 h-3" />
-            <span>SMOOTH</span>
+            <span>なめらか</span>
           </button>
           {/* センター0リセット */}
           <button
             onClick={handleResetToCenter}
             className="h-5 px-1.5 rounded bg-zinc-900/80 hover:bg-red-950/80 hover:text-red-400 text-zinc-400 border border-white/[0.06] text-[10px] font-medium cursor-pointer transition-colors flex items-center gap-1"
-            title="Reset All Steps to 0 (Center Pitch)"
+            title="すべて 0 (基準音程) にリセット"
           >
             <Trash2 className="w-3 h-3" />
-            <span>CENTER 0</span>
+            <span>0 リセット</span>
           </button>
         </div>
 
         {/* 値の上下左右シフト (SHIFT) */}
         <div className="flex items-center gap-1 border-l border-white/[0.08] pl-2.5">
-          <span className="text-zinc-500 text-[10px] font-medium mr-0.5">SHIFT:</span>
+          <span className="text-zinc-500 text-[10px] font-medium mr-0.5">移動:</span>
           <button
             onClick={handleShiftLeft}
             className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] transition-colors cursor-pointer"
-            title="Shift Left (1 Frame, duplicate right end)"
+            title="左へ1ステップずらす"
           >
             <ArrowLeft className="w-3 h-3" />
           </button>
           <button
             onClick={handleShiftRight}
             className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] transition-colors cursor-pointer"
-            title="Shift Right (1 Frame, duplicate left end)"
+            title="右へ1ステップずらす"
           >
             <ArrowRight className="w-3 h-3" />
           </button>
           <button
             onClick={handleShiftUp}
             className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] transition-colors cursor-pointer"
-            title="Shift Up (+1)"
+            title="全体の値を +1 上げる"
           >
             <ArrowUp className="w-3 h-3" />
           </button>
           <button
             onClick={handleShiftDown}
             className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] transition-colors cursor-pointer"
-            title="Shift Down (-1)"
+            title="全体の値を -1 下げる"
           >
             <ArrowDown className="w-3 h-3" />
           </button>
@@ -953,12 +974,12 @@ export function PitchEnvelopeEditor({
 
         {/* ズーム & カーソル位置 */}
         <div className="flex items-center gap-1.5 border-l border-white/[0.08] pl-2.5">
-          <span className="text-zinc-500 font-medium text-[10px]">ZOOM:</span>
+          <span className="text-zinc-500 font-medium text-[10px]">拡大:</span>
           <button
             onClick={() => setZoomLevel(prev => Math.max(0.6, Math.round((prev - 0.25) * 100) / 100))}
             disabled={zoomLevel <= 0.6}
             className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 disabled:opacity-20 border border-white/10 text-xs cursor-pointer"
-            title="Zoom Out (Ctrl + Wheel Down)"
+            title="縮小 (Ctrl + ホイール下)"
           >
             -
           </button>
@@ -970,7 +991,7 @@ export function PitchEnvelopeEditor({
               }
             }}
             className="h-5 px-1.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-white/10 text-[10px] font-mono cursor-pointer"
-            title="Reset Zoom to 100% & Scroll to start"
+            title="100% に戻して先頭へスクロール"
           >
             {Math.round(zoomLevel * 100)}%
           </button>
@@ -978,7 +999,7 @@ export function PitchEnvelopeEditor({
             onClick={() => setZoomLevel(prev => Math.max(0.6, Math.min(3.5, Math.round((prev + 0.25) * 100) / 100)))}
             disabled={zoomLevel >= 3.5}
             className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 disabled:opacity-20 border border-white/10 text-xs cursor-pointer"
-            title="Zoom In (Ctrl + Wheel Up)"
+            title="拡大 (Ctrl + ホイール上)"
           >
             +
           </button>
@@ -996,19 +1017,19 @@ export function PitchEnvelopeEditor({
                 ? 'bg-cyan-950/80 text-cyan-300 border-cyan-500'
                 : 'bg-zinc-900 text-zinc-500 border-white/10 hover:text-zinc-300'
             }`}
-            title="Hold Space key + drag to scroll horizontally. Click to scroll to beginning."
+            title="Spaceキーを押しながらドラッグで横スクロール。クリックで先頭へ戻ります。"
           >
-            <span>{isSpacePressed ? '✋ PANNING' : 'SPACE: PAN'}</span>
+            <span>{isSpacePressed ? '✋ 移動中' : 'Space: 移動'}</span>
           </button>
 
           {/* カーソル位置 */}
-          <div className="min-w-[100px] text-right font-mono text-[10px] ml-2 text-zinc-400">
+          <div className="min-w-[110px] text-right font-mono text-[10px] ml-2 text-zinc-400">
             {hoveredPos ? (
               <span className="text-cyan-300 font-semibold">
-                F{hoveredPos.step} : P{hoveredPos.pitch > 0 ? `+${hoveredPos.pitch}` : hoveredPos.pitch}
+                S{hoveredPos.step} : {hoveredPos.pitch > 0 ? `+${hoveredPos.pitch}` : hoveredPos.pitch}
               </span>
             ) : (
-              <span className="text-zinc-600">POS: --</span>
+              <span className="text-zinc-600">位置: --</span>
             )}
           </div>
         </div>
@@ -1028,68 +1049,52 @@ export function PitchEnvelopeEditor({
         }`}
       >
         <div 
-          className="flex flex-col relative"
+          className="flex flex-col relative min-w-full"
           style={{ 
-            minWidth: `${Math.max(640, envData.length * columnPitch + 80)}px`,
             width: 'max-content',
           }}
         >
           {/* 上部: リージョン表示ブラケット (DAW風 ループ区間) */}
-          <div className="flex items-center gap-2 h-4 mb-1 relative">
-            <span className="w-18 text-[9px] text-zinc-500 text-right shrink-0">REGION:</span>
-            <div className="flex-1 relative h-full">
+          <div className="flex items-center gap-2 h-4 mb-1 relative pr-24">
+            <span className="w-18 text-[9px] text-zinc-500 text-right shrink-0">区間:</span>
+            <div
+              className="relative h-full shrink-0"
+              style={{ width: `${Math.max(stepWidth, envData.length * columnPitch - 4)}px` }}
+            >
               {/* ループ区間ブラケット */}
               {loopPoint >= 0 && (
                 <div 
                   className="absolute top-0 bottom-0 border-t-2 border-x border-cyan-400/60 bg-cyan-500/10 rounded-t flex items-center justify-center text-[8px] font-bold text-cyan-300 tracking-wider overflow-hidden"
                   style={{
                     left: `${loopPoint * columnPitch}px`,
-                    width: `${(envData.length - loopPoint) * columnPitch - 4}px`
+                    width: `${Math.max(columnPitch - 4, (envData.length - loopPoint) * columnPitch - 4)}px`
                   }}
                 >
-                  LOOP
+                  ループ区間
                 </div>
               )}
             </div>
           </div>
 
-          {/* 上部: | (ループ) 直接指定レーン */}
-          <div className="flex flex-col gap-1 z-20 pb-2 border-b border-white/[0.06] mb-2">
-            {/* | LOOP 直接指定レーン */}
-            <div className="flex items-center gap-2">
-              <span className="w-18 text-[9px] font-semibold text-cyan-400 tracking-wider text-right shrink-0">
-                | LOOP:
-              </span>
-              <div className="flex-1 flex gap-1">
-                {envData.map((_, idx) => {
-                  const isLoop = idx === loopPoint;
-                  const isHovered = hoveredPos?.step === idx;
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => handleToggleLoopPoint(idx)}
-                      style={{ width: `${stepWidth}px`, minWidth: `${stepWidth}px` }}
-                      className={`h-5 rounded text-[9px] font-bold transition-all flex items-center justify-center border shrink-0 cursor-pointer ${
-                        isLoop
-                          ? 'bg-cyan-500 text-slate-950 border-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.7)]'
-                          : isHovered
-                          ? 'bg-zinc-800 text-cyan-300 border-cyan-700/60'
-                          : 'bg-zinc-900/60 text-zinc-600 border-white/[0.04] hover:bg-zinc-800 hover:text-zinc-300'
-                      }`}
-                      title={`Click to set/clear LOOP point at Step ${idx}`}
-                    >
-                      {isLoop ? '|' : '·'}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+          {/* 上部: | (ループ) クリック＆ドラッグ指定レーン */}
+          <div className="flex flex-col gap-1 z-20 pb-2 border-b border-white/[0.06] mb-2 pr-14">
+            <EnvelopeMarkerLane
+              label="| ループ"
+              symbol="|"
+              accentColor="cyan"
+              labelWidthClass="w-18"
+              length={envData.length}
+              stepWidth={stepWidth}
+              columnPitch={columnPitch}
+              activeStep={loopPoint}
+              hoveredStep={hoveredPos?.step ?? null}
+              onChangeStep={setLoopPoint}
+            />
           </div>
 
-          {/* 中央: 双極性ピッチ描画バーグラフ本体 */}
+          {/* 中央: 双極性ピッチ描画バーグラフ本体 + 右端長さドラッグハンドル */}
           <div 
-            className="flex items-center gap-2 relative z-20 my-2"
+            className="flex items-center gap-2 relative z-20 my-2 pr-24"
             style={{ minHeight: `${graphHeight}px`, height: `${graphHeight}px` }}
           >
             {/* 左側スケール目盛り (+Range, 0, -Range) */}
@@ -1101,7 +1106,8 @@ export function PitchEnvelopeEditor({
 
             <div 
               ref={barsContainerRef}
-              className={`flex-1 h-full flex items-center gap-1 relative select-none py-1 touch-none ${
+              style={{ width: `${Math.max(stepWidth, envData.length * columnPitch - 4)}px` }}
+              className={`shrink-0 h-full flex items-center gap-1 relative select-none py-1 touch-none ${
                 isSpacePressed ? (isPanning ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-crosshair'
               }`}
               onPointerDown={handleBarsPointerDown}
@@ -1110,15 +1116,21 @@ export function PitchEnvelopeEditor({
               onPointerCancel={handleBarsPointerUp}
               onPointerLeave={handleBarsPointerLeave}
             >
-              {/* リージョン背景カラー帯 */}
+              {/* リージョン背景カラー帯 & 縦破線ガイド */}
               {loopPoint >= 0 && (
-                <div 
-                  className="absolute inset-y-0 bg-cyan-500/[0.03] border-x border-cyan-500/20 pointer-events-none z-0"
-                  style={{
-                    left: `${loopPoint * columnPitch}px`,
-                    width: `${(envData.length - loopPoint) * columnPitch - 4}px`
-                  }}
-                />
+                <>
+                  <div 
+                    className="absolute inset-y-0 bg-cyan-500/[0.04] border-x border-cyan-500/20 pointer-events-none z-0"
+                    style={{
+                      left: `${loopPoint * columnPitch}px`,
+                      width: `${Math.max(columnPitch - 4, (envData.length - loopPoint) * columnPitch - 4)}px`
+                    }}
+                  />
+                  <div
+                    className="absolute inset-y-0 border-l-2 border-dashed border-cyan-400/75 pointer-events-none z-25"
+                    style={{ left: `${loopPoint * columnPitch}px` }}
+                  />
+                </>
               )}
 
               {/* センター水平基準ライン (0レベル) */}
@@ -1199,14 +1211,24 @@ export function PitchEnvelopeEditor({
                 );
               })}
             </div>
+
+            {/* 右端: ドラッグによるフレーム長直接変更ハンドル */}
+            <EnvelopeLengthHandle
+              length={envData.length}
+              minLength={2}
+              maxLength={MAX_FRAMES}
+              columnPitch={columnPitch}
+              height={graphHeight}
+              onChangeLength={changeLength}
+            />
           </div>
 
           {/* 下部: 数値ラベル行 (ピッチ値 & フレーム番号) */}
-          <div className="flex flex-col gap-1 border-t border-white/[0.06] pt-1.5 mt-1">
+          <div className="flex flex-col gap-1 border-t border-white/[0.06] pt-1.5 mt-1 pr-14">
             {/* 各ステップのピッチ数値 */}
             <div className="flex items-center gap-2">
               <span className="w-18 text-[9px] font-medium text-zinc-500 text-right shrink-0">
-                PITCH:
+                ピッチ:
               </span>
               <div className="flex-1 flex gap-1">
                 {envData.map((val, idx) => {
@@ -1238,7 +1260,7 @@ export function PitchEnvelopeEditor({
             {/* フレーム番号 (0, 1, 2... または 4ステップ刻み) */}
             <div className="flex items-center gap-2">
               <span className="w-18 text-[9px] font-medium text-zinc-600 text-right shrink-0">
-                FRAME:
+                ステップ:
               </span>
               <div className="flex-1 flex gap-1">
                 {envData.map((_, idx) => (
@@ -1255,12 +1277,26 @@ export function PitchEnvelopeEditor({
               </div>
             </div>
           </div>
+
+          {/* ガイド */}
+          <div className="pt-2 mt-2 border-t border-white/[0.05] flex flex-wrap justify-between items-center gap-2 text-[9px] text-zinc-500">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-cyan-400/90">● ドラッグで描画 / Shift+クリックで直線</span>
+              <span>● 右端ハンドルを左右ドラッグで長さ変更</span>
+              <span>● | レーン: クリック設定・ドラッグ移動</span>
+              <span className="text-zinc-400">● ホイール: ±1微調整 / Ctrl+ホイール: 拡大縮小</span>
+              <span className="text-zinc-400">● Space+ドラッグ: 横スクロール</span>
+            </div>
+            <div>
+              1ステップ = 1/60秒 | 長さ: 2〜128F | 範囲: ±{pitchRange}
+            </div>
+          </div>
         </div>
       </div>
 
       {/* 4. ボトムドック: MML チラ見せ & 展開編集 (LIVE MML DOCK) */}
       <MmlLiveDock
-        title="PITCH ENV MML"
+        title="ピッチENV MML (@PE)"
         code={generateMmlSnippet()}
         onApplyToMml={onApplyToMml ? handleApplyToMml : undefined}
       />

@@ -263,10 +263,10 @@ export function TrackMonitor({
         <div className="flex items-center gap-2.5">
           <Sliders className="w-4 h-4 text-[#00A8FF]" />
           <h2 className="text-xs font-semibold text-zinc-200 tracking-wide">
-            TRACK MONITOR
+            トラックモニター
           </h2>
           <span className="text-[10px] text-zinc-400 px-2 py-0.5 rounded bg-zinc-800/80 border border-white/10 font-medium">
-            {enableYM2151 ? '17 CH' : '9 CH (MZ-1500 BASICS)'}
+            {enableYM2151 ? '拡張 17ch' : '標準 9ch'}
           </span>
         </div>
 
@@ -275,10 +275,10 @@ export function TrackMonitor({
           <div className="flex flex-col">
             <div className="flex items-center gap-1.5">
               <span className="text-[10px] font-medium text-zinc-300 tracking-wide">
-                MASTER VOL
+                マスター音量
               </span>
               <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-[#353535] text-zinc-400 tracking-tight font-medium">
-                PREVIEW
+                試聴用
               </span>
             </div>
           </div>
@@ -291,9 +291,9 @@ export function TrackMonitor({
                 ? 'bg-[#3A3A3A] text-red-400 border-red-500/60 shadow-xs font-bold'
                 : 'bg-[#2E2E2E] text-zinc-400 border-[#404040] hover:text-zinc-200 hover:bg-[#383838]'
             }`}
-            title="Mute Preview Output"
+            title="プレビュー出力を一括消音"
           >
-            {masterMuted ? 'MUTED' : 'MUTE'}
+            {masterMuted ? '消音中' : 'ミュート'}
           </button>
 
           {/* スライダー */}
@@ -343,23 +343,23 @@ export function TrackMonitor({
           {/* パネル共通ヘッダー */}
           <div className="flex items-center justify-between text-xs text-zinc-300 font-medium mb-2.5 tracking-wide border-b border-[#3C3C3C] pb-2">
             <div className="flex items-center gap-2">
-              <span className="font-semibold text-zinc-100">MZ-1500 BASICS</span>
-              <span className="px-1.5 py-0.2 rounded-full bg-[#3A3A3A] text-zinc-300 text-[9px] font-medium">STANDARD 9ch</span>
+              <span className="font-semibold text-zinc-100">MZ-1500 標準音源</span>
+              <span className="px-1.5 py-0.2 rounded-full bg-[#3A3A3A] text-zinc-300 text-[9px] font-medium">標準 9ch</span>
             </div>
             <div className="flex items-center gap-1">
               <button 
                 onClick={() => setAllPreview(true, 'DCSG_GROUP')} 
                 className="h-5 px-2 text-[10px] font-medium bg-[#383838] hover:bg-[#444444] text-zinc-200 rounded border border-[#484848] transition-colors cursor-pointer"
-                title="Enable all DCSG & BEEP channels"
+                title="すべての DCSG & BEEP チャンネルを有効化"
               >
-                ALL ON
+                全ON
               </button>
               <button 
                 onClick={() => setAllPreview(false, 'DCSG_GROUP')} 
                 className="h-5 px-2 text-[10px] font-medium bg-[#383838] hover:bg-[#444444] text-zinc-400 hover:text-zinc-200 rounded border border-[#484848] transition-colors cursor-pointer"
-                title="Mute all DCSG & BEEP channels"
+                title="すべての DCSG & BEEP チャンネルを消音"
               >
-                MUTE
+                全消音
               </button>
             </div>
           </div>
@@ -437,7 +437,7 @@ export function TrackMonitor({
                   ? 'bg-[#3A3A3A] text-zinc-200' 
                   : 'bg-[#252525] text-zinc-500'
               }`}>
-                {enableYM2151 ? '8 CHANNELS' : 'DISABLED'}
+                {enableYM2151 ? '8チャンネル' : '無効'}
               </span>
             </div>
             {enableYM2151 && (
@@ -445,16 +445,16 @@ export function TrackMonitor({
                 <button 
                   onClick={() => setAllPreview(true, 'FM')} 
                   className="h-5 px-2 text-[10px] font-medium bg-[#383838] hover:bg-[#444444] text-zinc-200 rounded border border-[#484848] transition-colors cursor-pointer"
-                  title="Enable all FM channels"
+                  title="すべての FM チャンネルを有効化"
                 >
-                  ALL ON
+                  全ON
                 </button>
                 <button 
                   onClick={() => setAllPreview(false, 'FM')} 
                   className="h-5 px-2 text-[10px] font-medium bg-[#383838] hover:bg-[#444444] text-zinc-400 hover:text-zinc-200 rounded border border-[#484848] transition-colors cursor-pointer"
-                  title="Mute all FM channels"
+                  title="すべての FM チャンネルを消音"
                 >
-                  MUTE
+                  全消音
                 </button>
               </div>
             )}
@@ -469,9 +469,9 @@ export function TrackMonitor({
             ))
           ) : (
             <div className="flex-1 flex flex-col items-center justify-center border border-dashed border-[#3C3C3C] rounded-lg p-6 text-center my-2 bg-[#1E1E1E]">
-              <div className="text-zinc-300 text-xs font-semibold mb-1">ACZ-8BS1MZ OPTION BOARD NOT INSTALLED</div>
+              <div className="text-zinc-300 text-xs font-semibold mb-1">ACZ-8BS1MZ 拡張FMボードは無効です</div>
               <p className="text-[10px] text-zinc-500 max-w-xs leading-relaxed">
-                ACZ-8BS1MZ (YM2151 FM sound board by @poyokoma_danna) is currently disabled in the SONG SETUP tab.
+                FM音源ボード（ACZ-8BS1MZ / ぽよこまだんな氏）は現在「曲設定」タブで OFF になっています。
               </p>
             </div>
           )}
@@ -519,10 +519,10 @@ export function TrackMonitor({
           <div className="p-2 rounded bg-[#1C1C1C] border border-[#333333] space-y-1">
             <div className="text-zinc-200 font-semibold flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-              <span>3. MML TRANSFORM で実機へ配分</span>
+              <span>3. 「一括変換」タブで実機へ配分</span>
             </div>
             <p className="text-[10px] text-zinc-400">
-              画面右上の <strong className="text-zinc-200">MML TRANSFORM</strong> タブから、作業用トラックを選んで <code className="text-amber-300 font-bold">W# ➔ P#</code>（または <code className="text-amber-300 font-bold">W# ➔ F#</code>）をクリックすることで、いつでも実機チャンネルへ簡単に一括再割り当てが可能です。
+              画面右上の <strong className="text-zinc-200">一括変換</strong> タブから、作業用トラックを選んで <code className="text-amber-300 font-bold">W# ➔ P#</code>（または <code className="text-amber-300 font-bold">W# ➔ F#</code>）をクリックすることで、いつでも実機チャンネルへ簡単に一括再割り当てが可能です。
             </p>
           </div>
         </div>

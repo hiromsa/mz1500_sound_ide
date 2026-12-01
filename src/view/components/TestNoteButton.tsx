@@ -25,8 +25,8 @@ export function TestNoteButton({
   onStop,
   midiNote = 60,
   onChangeNote,
-  label = 'PREVIEW',
-  title = 'Play preview tone',
+  label = '試聴',
+  title = 'テスト音を再生',
 }: TestNoteButtonProps) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -72,12 +72,12 @@ export function TestNoteButton({
             ? 'bg-red-950/80 hover:bg-red-900 text-red-300 border border-red-500/60 animate-pulse'
             : 'bg-[#00A8FF]/20 hover:bg-[#00A8FF]/30 text-[#00A8FF] border border-[#00A8FF]/60'
         }`}
-        title={isPlaying ? 'Stop Preview' : `${title} (${noteName})`}
+        title={isPlaying ? '試聴を停止' : `${title} (${noteName})`}
       >
         {isPlaying ? (
           <>
             <Square className="w-3 h-3 fill-current" />
-            <span>STOP</span>
+            <span>停止</span>
           </>
         ) : (
           <>
@@ -95,7 +95,7 @@ export function TestNoteButton({
             ? 'bg-red-950/60 hover:bg-red-900/80 text-red-300 border-red-500/60'
             : 'bg-[#121a24] hover:bg-[#1a2536] text-cyan-300 hover:text-cyan-200 border-[#00A8FF]/60'
         }`}
-        title={`Select preview pitch (Current: ${noteName} / MIDI ${midiNote})`}
+        title={`試聴する音程を変更 (現在: ${noteName} / MIDI ${midiNote})`}
       >
         <span>{noteName}</span>
         <ChevronDown className="w-2.5 h-2.5 opacity-70" />
@@ -105,7 +105,7 @@ export function TestNoteButton({
       {isOpen && (
         <div className="absolute right-0 top-full mt-1 w-44 bg-[#1e2029] border border-white/10 rounded-md shadow-2xl z-50 py-1 font-mono text-xs overflow-hidden">
           <div className="px-2.5 py-1 text-[9px] font-semibold text-zinc-400 border-b border-white/[0.06] flex items-center justify-between">
-            <span>PREVIEW PITCH</span>
+            <span>試聴音程</span>
             <span className="text-zinc-500">MIDI #{midiNote}</span>
           </div>
           <div className="max-h-56 overflow-y-auto py-0.5">
