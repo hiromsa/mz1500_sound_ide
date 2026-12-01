@@ -3,13 +3,6 @@ import {
   X,
   TrendingUp,
   TrendingDown,
-  FlipHorizontal,
-  ArrowUpDown,
-  Trash2,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
-  ArrowDown
 } from 'lucide-react';
 import { isIdDefined, loadVolEnvDefinition } from '../utils/mmlDefinitionLoader';
 import { DefinitionIdInput } from './DefinitionIdInput';
@@ -18,7 +11,8 @@ import {
   EnvelopeLengthHandle,
   EnvelopeMarkerLane,
 } from './components/EnvelopeTimelineControls';
-import { formatEnvelopeDuration } from '../utils/envelopeDuration';
+import { EnvelopeToolbar } from './components/EnvelopeToolbar';
+import { EnvelopeStepValueRow } from './components/EnvelopeStepValueRow';
 import { virtualSynth } from '../utils/virtualSynth';
 import { MmlLiveDock } from './MmlLiveDock';
 
@@ -811,202 +805,61 @@ export function VolEnvelopeEditor({
         </div>
       </div>
 
-      {/* 2. Bento Card: タイムライン & 編集ユーティリティツールバー */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-[#12131a] p-2.5 rounded-lg border border-white/[0.08] text-xs shrink-0 shadow-xs">
-        {/* 長さ変更 */}
-        <div className="flex items-center gap-2">
-          <span className="text-zinc-500 text-[10px] font-medium">長さ:</span>
-          <div className="flex items-center gap-1">
-            {[16, 32, 64, 128].map(len => (
-              <button
-                key={len}
-                onClick={() => changeLength(len)}
-                className={`h-5 px-1.5 rounded text-[10px] font-medium border transition-colors cursor-pointer ${
-                  envData.length === len
-                    ? 'bg-zinc-700 text-white border-white/20'
-                    : 'bg-zinc-900/60 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border-white/[0.06]'
-                }`}
-                title={`長さを ${len} フレーム (${formatEnvelopeDuration(len)}) に設定`}
-              >
-                {len}F{len === 32 ? '*' : ''}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-1 ml-1">
+      {/* 2. Bento Card: 統一タイムライン & 編集ユーティリティツールバー */}
+      <EnvelopeToolbar
+        length={envData.length}
+        maxLength={MAX_FRAMES}
+        onChangeLength={changeLength}
+        onInvertVertical={handleInvertVolume}
+        invertVerticalTitle="音量レベルを上下反転 (15 - 値)"
+        onFlipHorizontal={handleFlipHorizontal}
+        extraWaveTools={
+          <>
             <button
-              onClick={() => changeLength(envData.length - 1)}
-              disabled={envData.length <= 2}
-              className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 disabled:opacity-20 border border-white/10 font-bold cursor-pointer"
-              title="1フレーム短くする"
+              type="button"
+              onClick={handleRampUp}
+              className="h-5 px-1.5 rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] text-[10px] font-medium cursor-pointer transition-colors flex items-center gap-1"
+              title="0 → 15 の直線的な立ち上がりカーブを生成"
             >
-              -
+              <TrendingUp className="w-3 h-3" />
+              <span>上り坂</span>
             </button>
-            <span
-              className="font-semibold text-zinc-200 min-w-[34px] text-center text-xs font-mono"
-              title="グラフ右端のハンドルを左右ドラッグしても長さを変更できます"
-            >
-              {envData.length}F
-            </span>
-            <span className="text-[10px] text-zinc-500 font-mono">
-              ({formatEnvelopeDuration(envData.length)})
-            </span>
             <button
-              onClick={() => changeLength(envData.length + 1)}
-              disabled={envData.length >= MAX_FRAMES}
-              className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 disabled:opacity-20 border border-white/10 font-bold cursor-pointer"
-              title="1フレーム長くする"
+              type="button"
+              onClick={handleRampDown}
+              className="h-5 px-1.5 rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] text-[10px] font-medium cursor-pointer transition-colors flex items-center gap-1"
+              title="15 → 0 の直線的な減衰カーブを生成"
             >
-              +
+              <TrendingDown className="w-3 h-3" />
+              <span>下り坂</span>
             </button>
-          </div>
-        </div>
-
-        {/* プロDAW 波形クイック編集ツール */}
-        <div className="flex items-center gap-1 border-l border-white/[0.08] pl-2.5">
-          <span className="text-zinc-500 text-[10px] font-medium mr-1">波形:</span>
-          <button
-            onClick={handleRampUp}
-            className="h-5 px-1.5 rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] text-[10px] font-medium cursor-pointer transition-colors flex items-center gap-1"
-            title="0 → 15 の直線的な立ち上がりカーブを生成"
-          >
-            <TrendingUp className="w-3 h-3" />
-            <span>上り坂</span>
-          </button>
-          <button
-            onClick={handleRampDown}
-            className="h-5 px-1.5 rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] text-[10px] font-medium cursor-pointer transition-colors flex items-center gap-1"
-            title="15 → 0 の直線的な減衰カーブを生成"
-          >
-            <TrendingDown className="w-3 h-3" />
-            <span>下り坂</span>
-          </button>
-          <button
-            onClick={handleFlipHorizontal}
-            className="h-5 px-1.5 rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] text-[10px] font-medium cursor-pointer transition-colors flex items-center gap-1"
-            title="時間軸を左右反転（逆再生）"
-          >
-            <FlipHorizontal className="w-3 h-3" />
-            <span>左右反転</span>
-          </button>
-          <button
-            onClick={handleInvertVolume}
-            className="h-5 px-1.5 rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] text-[10px] font-medium cursor-pointer transition-colors flex items-center gap-1"
-            title="音量レベルを上下反転 (15 - 値)"
-          >
-            <ArrowUpDown className="w-3 h-3" />
-            <span>上下反転</span>
-          </button>
-          <button
-            onClick={handleClearAll}
-            className="h-5 px-1.5 rounded bg-zinc-900/80 hover:bg-red-950/80 hover:text-red-400 text-zinc-400 border border-white/[0.06] text-[10px] font-medium cursor-pointer transition-colors flex items-center gap-1"
-            title="すべて 0 (無音) にクリア"
-          >
-            <Trash2 className="w-3 h-3" />
-            <span>クリア</span>
-          </button>
-        </div>
-
-        {/* 値の上下左右シフト (SHIFT) */}
-        <div className="flex items-center gap-1 border-l border-white/[0.08] pl-2.5">
-          <span className="text-zinc-500 text-[10px] font-medium mr-0.5">移動:</span>
-          <button
-            onClick={handleShiftLeft}
-            className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] transition-colors cursor-pointer"
-            title="左へ1ステップずらす"
-          >
-            <ArrowLeft className="w-3 h-3" />
-          </button>
-          <button
-            onClick={handleShiftRight}
-            className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] transition-colors cursor-pointer"
-            title="右へ1ステップずらす"
-          >
-            <ArrowRight className="w-3 h-3" />
-          </button>
-          <button
-            onClick={handleShiftUp}
-            className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] transition-colors cursor-pointer"
-            title="全体の音量を +1 上げる"
-          >
-            <ArrowUp className="w-3 h-3" />
-          </button>
-          <button
-            onClick={handleShiftDown}
-            className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-zinc-800 hover:text-cyan-300 text-zinc-400 border border-white/[0.06] transition-colors cursor-pointer"
-            title="全体の音量を -1 下げる"
-          >
-            <ArrowDown className="w-3 h-3" />
-          </button>
-        </div>
-
-        {/* ズームコントロール & パン & カーソル位置 */}
-        <div className="flex items-center gap-1.5 border-l border-white/[0.08] pl-2.5">
-          <span className="text-zinc-500 font-medium text-[10px]">拡大:</span>
-          <button
-            onClick={() => setZoomLevel(prev => Math.max(0.6, Math.round((prev - 0.25) * 100) / 100))}
-            disabled={zoomLevel <= 0.6}
-            className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 disabled:opacity-20 border border-white/10 text-xs cursor-pointer"
-            title="縮小 (Ctrl + ホイール下)"
-          >
-            -
-          </button>
-          <button
-            onClick={() => {
-              setZoomLevel(1.0);
-              if (scrollContainerRef.current) {
-                scrollContainerRef.current.scrollLeft = 0;
-              }
-            }}
-            className={`px-1.5 h-5 rounded text-[10px] font-mono border transition-colors min-w-[40px] text-center cursor-pointer ${
-              zoomLevel === 1.0
-                ? 'bg-zinc-900 text-zinc-400 border-white/10'
-                : 'bg-zinc-800 text-cyan-300 border-cyan-500/50'
-            }`}
-            title="100% に戻して先頭へスクロール"
-          >
-            {Math.round(zoomLevel * 100)}%
-          </button>
-          <button
-            onClick={() => setZoomLevel(prev => Math.min(3.5, Math.round((prev + 0.25) * 100) / 100))}
-            disabled={zoomLevel >= 3.5}
-            className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 disabled:opacity-20 border border-white/10 text-xs cursor-pointer"
-            title="拡大 (Ctrl + ホイール上)"
-          >
-            +
-          </button>
-
-          {/* スペースキー・パン状態インジケータ */}
-          <button
-            type="button"
-            onClick={() => {
-              if (scrollContainerRef.current) {
-                scrollContainerRef.current.scrollTo({ left: 0, behavior: 'smooth' });
-              }
-            }}
-            className={`ml-1 px-1.5 py-0.5 rounded text-[9px] font-medium border transition-colors flex items-center gap-1 cursor-pointer ${
-              isSpacePressed
-                ? 'bg-cyan-950/80 text-cyan-300 border-cyan-500'
-                : 'bg-zinc-900 text-zinc-500 border-white/10 hover:text-zinc-300'
-            }`}
-            title="Spaceキーを押しながらドラッグで横スクロール。クリックで先頭へ戻ります。"
-          >
-            <span>{isSpacePressed ? '✋ 移動中' : 'Space: 移動'}</span>
-          </button>
-
-          {/* カーソル位置 */}
-          <div className="ml-1 px-2 py-0.5 rounded bg-[#0c0d12] border border-white/[0.06] text-xs font-mono flex items-center gap-1.5 min-w-[110px] justify-center">
-            <span className="text-zinc-500 text-[10px]">位置:</span>
-            {hoveredPos ? (
-              <span className="text-cyan-300 font-semibold">
-                S{hoveredPos.step}:音量{hoveredPos.vol}
-              </span>
-            ) : (
-              <span className="text-zinc-600">--</span>
-            )}
-          </div>
-        </div>
-      </div>
+          </>
+        }
+        onResetZero={handleClearAll}
+        resetZeroTitle="すべて 0 (無音) にリセット"
+        onShiftLeft={handleShiftLeft}
+        onShiftRight={handleShiftRight}
+        onShiftUp={handleShiftUp}
+        onShiftDown={handleShiftDown}
+        shiftUpTitle="全体の音量を +1 上げる"
+        shiftDownTitle="全体の音量を -1 下げる"
+        zoomLevel={zoomLevel}
+        onZoomOut={() => setZoomLevel(prev => Math.max(0.6, Math.round((prev - 0.25) * 100) / 100))}
+        onZoomIn={() => setZoomLevel(prev => Math.min(3.5, Math.round((prev + 0.25) * 100) / 100))}
+        onResetZoomAndScroll={() => {
+          setZoomLevel(1.0);
+          if (scrollContainerRef.current) {
+            scrollContainerRef.current.scrollTo({ left: 0, behavior: 'smooth' });
+          }
+        }}
+        isSpacePressed={isSpacePressed}
+        onScrollToStart={() => {
+          if (scrollContainerRef.current) {
+            scrollContainerRef.current.scrollTo({ left: 0, behavior: 'smooth' });
+          }
+        }}
+        cursorText={hoveredPos ? `S${hoveredPos.step} : 音量${hoveredPos.vol}` : null}
+      />
 
       {/* 3. Bento Card: グラフィカル・エンベロープ・エディタ領域 (Studio Canvas) */}
       <div 
@@ -1017,7 +870,7 @@ export function VolEnvelopeEditor({
             scrollContainerRef.current.scrollTo({ left: 0, behavior: 'smooth' });
           }
         }}
-        className={`flex-1 min-h-[280px] bg-[#0c0d12] rounded-lg border border-white/[0.08] p-3 relative shadow-inner overflow-x-auto overflow-y-hidden select-none ${
+        className={`flex-1 min-h-[260px] bg-[#0c0d12] rounded-lg border border-white/[0.08] p-3 relative shadow-inner overflow-x-auto overflow-y-hidden select-none ${
           isSpacePressed ? (isPanning ? 'cursor-grabbing' : 'cursor-grab') : ''
         }`}
       >
@@ -1230,47 +1083,26 @@ export function VolEnvelopeEditor({
             />
           </div>
 
-          {/* 下部: 数値 & ステップ番号 */}
-          <div className="flex items-center gap-2 z-20 pt-1.5 pr-14">
-            <span className="w-16 text-[9px] text-zinc-500 text-right shrink-0">
-              ステップ:
-            </span>
-            <div className="flex-1 flex gap-1">
-              {envData.map((vol, idx) => {
-                const isLoop = idx === loopPoint;
-                const isRelease = idx === releasePoint;
-                const isActivePlaying = idx === previewActiveStep;
-
-                return (
-                  <div 
-                    key={idx} 
-                    style={{ width: `${stepWidth}px`, minWidth: `${stepWidth}px` }}
-                    className="flex flex-col items-center text-[10px] font-bold shrink-0"
-                  >
-                    <span className={`leading-none mb-0.5 ${
-                      isActivePlaying 
-                        ? 'text-cyan-300' 
-                        : isLoop 
-                        ? 'text-cyan-400' 
-                        : isRelease 
-                        ? 'text-amber-400' 
-                        : 'text-zinc-400'
-                    }`}>
-                      {vol}
-                    </span>
-                    <span className="text-[8px] text-zinc-600 font-normal">
-                      {idx}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          {/* 下部: 数値 + 個別 +1/-1 ボタン & ステップ番号 */}
+          <EnvelopeStepValueRow
+            label="音量"
+            data={envData}
+            minVal={0}
+            maxVal={15}
+            loopPoint={loopPoint}
+            releasePoint={releasePoint}
+            previewActiveStep={previewActiveStep}
+            hoveredStep={hoveredPos?.step ?? null}
+            stepWidth={stepWidth}
+            columnPitch={columnPitch}
+            onStepDelta={(stepIdx, delta) => setStepVolume(stepIdx, (envData[stepIdx] ?? 0) + delta)}
+          />
 
           {/* ガイド */}
           <div className="pt-2 mt-2 border-t border-white/[0.05] flex flex-wrap justify-between items-center gap-2 text-[9px] text-zinc-500">
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-cyan-400/90">● ドラッグで描画 / Shift+クリックで直線</span>
+              <span>● 各バー下の ▲/▼ ボタンで ±1 微調整</span>
               <span>● 右端ハンドルを左右ドラッグで長さ変更</span>
               <span>● | / &gt; レーン: クリック設定・ドラッグ移動</span>
               <span className="text-zinc-400">● ホイール: ±1微調整 / Ctrl+ホイール: 拡大縮小</span>
