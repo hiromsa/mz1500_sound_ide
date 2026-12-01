@@ -186,6 +186,10 @@ FlexboxおよびCSS Gridを活用し、解像度変化に追従するペイン�
       - **サイレント実行**: コンパイルエラー (入力途中) / 範囲内に音符・休符が無い場合 (コマンド入力のみ等) は無音で何もしない。`CONSOLE` ログ・`PROBLEMS` パネル更新・`FAILED` 演出は一切行わない (発音が頻発するため)。
       - **集計対象**: Monaco `onDidChangeModelContent` の変更を蓄積するためタイピング以外 (ペースト / Undo) でも動作する。ファイル (タブ) 切替時・トグル OFF 時・unmount 時は未発火のデバウンスタイマーと入力集計を破棄。
       - **ロジック分離**: 変更集計 (`accumulatePreviewChange`) とトークン開始拡張 (`expandToTokenStart`)、デバウンス時間定数 (`NOTE_PREVIEW_DEBOUNCE_MS = 250`) は `src/utils/notePreview.ts` の純粋関数として UI から分離 (`notePreview.test.ts` 24 ケースで検証)。
+    - **`💬 CMD TIP` トグル (コマンドホバーツールチップ / 2026-12-01 新設)**:
+      - **位置・外観**: `NOTE PREVIEW` の右隣に配置。`MessageSquareText` アイコン + `CMD TIP` ラベル。**デフォルト ON**。ON 時はシアン発光、OFF 時はダークグレー。ON/OFF 状態は localStorage (`mz1500_hover_tip_enabled`) に永続化。
+      - **動作 (`src/utils/mmlHover.ts` / `mmlLanguage.ts`)**: Monaco の `registerHoverProvider` と `options.hover: { enabled, delay: 550, sticky: true }` により、550ms 静止したときのみ表示する。
+      - **うるささ防止の仕様**: 音符 (`c〜b`)・休符 (`r`)・相対オクターブ (`<` / `>`)・フロー記号 (`^`, `[`, `]`, `{`, `}`)・コメント (`;`, `//`, `/* ... */`)・空白・カンマでは非表示とし、**コマンド・マクロ・トラック指定子・ヘッダディレクティブ・定義内の `0x8` / `|` / `>` のみ**を表示対象とする。`@1` / `@VE1` / `@PE1` / `@PS1` では同一ファイル内の定義内容（音色名・ALG/FB・エンベロープステップ数・ループ/リリース位置・値プレビュー）を併せて表示する。
   - アクティブなタブはQDブルーの上部ボーダーおよび発光シャドウで強調。
 - **エディタコア**: Monaco Editor (`vs-dark` テーマ)
 - **タイポグラフィ**: カスケードコード/等幅フォント、フォントサイズ 12.5px、行高 20px（情報密度向上）、行ハイライト、ミニマップ非表示、Ctrl+マウスホイールによるズーム対応、Monaco上での `Ctrl+Enter` 再生/停止キーバインド登録、`Alt+Enter`（キャレット位置から再生）、`Ctrl+Shift+Enter`（選択範囲のみ再生）キーバインド登録。

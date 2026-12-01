@@ -72,6 +72,7 @@ describe('mmlLanguage', () => {
     const registerMock = vi.fn();
     const setLanguageConfigurationMock = vi.fn();
     const setMonarchTokensProviderMock = vi.fn();
+    const registerHoverProviderMock = vi.fn();
     const defineThemeMock = vi.fn();
 
     const monacoMock = {
@@ -79,6 +80,7 @@ describe('mmlLanguage', () => {
         register: registerMock,
         setLanguageConfiguration: setLanguageConfigurationMock,
         setMonarchTokensProvider: setMonarchTokensProviderMock,
+        registerHoverProvider: registerHoverProviderMock,
       },
       editor: {
         defineTheme: defineThemeMock,
@@ -91,6 +93,10 @@ describe('mmlLanguage', () => {
     expect(registerMock).toHaveBeenCalledWith({ id: MML_LANGUAGE_ID });
     expect(setLanguageConfigurationMock).toHaveBeenCalledWith(MML_LANGUAGE_ID, mmlLanguageConfiguration);
     expect(setMonarchTokensProviderMock).toHaveBeenCalledWith(MML_LANGUAGE_ID, mmlMonarchTokensProvider);
+    expect(registerHoverProviderMock).toHaveBeenCalledWith(
+      MML_LANGUAGE_ID,
+      expect.objectContaining({ provideHover: expect.any(Function) }),
+    );
     expect(defineThemeMock).toHaveBeenCalledWith(MML_THEME_NAME, mmlThemeData);
   });
 });

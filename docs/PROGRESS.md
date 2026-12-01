@@ -6,8 +6,8 @@
 ---
 
 ## 1. 現在のステータス概要
-- **バージョン**: `v0.0.1-beta.158+9c48a91`（コミット通番＋短縮ハッシュ ハイブリッド方式）
-- **テスト通過状況**: 全 53 テストファイル / 710 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
+- **バージョン**: `v0.0.1-beta.159`（シンプルインクリメント方式）
+- **テスト通過状況**: 全 54 テストファイル / 716 件パス + 1 skip（`npm test` / Vitest・`src/` 配下）。`tools/` 配下のプローブは `npm run test:probe` に分離（ローカル実行）
 - **型検査状況**: エラー 0 件（`npx tsc -b`）
 - **主要機能の稼働状況**:
   - Web ネイティブ MML コンパイラ（9ch / 17ch / ワークトラック W1〜W99 対応）
@@ -63,6 +63,14 @@
 ---
 
 ## 3. 直近の完了作業（最新）
+
+- **feat(ui): MMLエディタのホバーコマンドツールチップ (`CMD TIP`) 実装および開発運用ルール更新 (`src/utils/mmlHover.ts`, `src/utils/mmlLanguage.ts`, `src/view/MmlEditor.tsx`, `.clinerules`, `AGENTS.md`, `docs/specification/ui.md`)** (2026-12-01):
+  - **対応内容**:
+    1. **`resolveMmlHover` 実装 (`src/utils/mmlHover.ts`, `src/utils/mmlLanguage.ts`)**: `#TITLE` / `#COMPOSER` / `#OCTAVE` / `#OPM` / `#FM` 等のディレクティブ、トラック（`P1〜P6`, `N1〜N2`, `B1`, `F1〜F8`, `W1〜W99`）、マクロ参照・定義（`@1`, `@FM1`, `@VE1`, `@PE1`/`@EP1`, `@PS1` の同一ファイル定義プレビュー含む）、`0x8` 繰り返しや `{ ... }` 内の `|` / `>` マーカー、インラインコマンド（`@v`, `@WN`, `@IN`, `@t`, `@q`, `o`, `l`, `t`, `v`, `q`, `K`, `D`, `p`, `L`）のホバー説明を Monaco `HoverProvider` に統合。音符（`a-g`）・休符（`r`）・`<` / `>` 等では邪魔にならないよう非表示に制御。
+    2. **`CMD TIP` トグル (`src/view/MmlEditor.tsx`, `docs/specification/ui.md`)**: エディタヘッダーに `CMD TIP` ON/OFF トグル（`mz1500_hover_tip_enabled` 永続化・既定 ON・ホバー遅延 `550ms`）を追加し、`#OCTAVE` の説明も NORMAL/REVERSE それぞれの「上がる」「下がる」記号対応が直感的に分かる表記へ改善。
+    3. **開発ルール更新 (`.clinerules`, `AGENTS.md`)**: 修正・テスト完了後は指示を待たずに毎回必ず自動コミットする方針と、バージョン番号をシンプルに `+1` インクリメントする運用ルールを明文化。
+    4. **テスト追加 (`src/utils/__tests__/mmlHover.test.ts`, `src/utils/__tests__/mmlLanguage.test.ts`)**: `mmlHover.test.ts` (6 件) を新設し、`mmlLanguage.test.ts` に `registerHoverProvider` モックを追従。
+  - **検証**: `npx tsc -b` エラー 0 / `npm run lint` 警告 0 / `npm test` 全 54 ファイル・716 件合格 (+6, 1 skip) / `npm run build` 成功。
 
 - **fix(ui): エンベロープ定義ローダー (`mmlDefinitionLoader.ts`) で `0x8` 等の繰り返し記法を展開対応 (`src/utils/mmlDefinitionLoader.ts`, `src/utils/__tests__/mmlDefinitionLoader.test.ts`)** (2026-11-29):
   - **背景・ユーザー報告**: `@VE1 = {0x8, 13,...}` や `@PE1 = { /* NAME: UNNAMED */ 0x8, |, 1, ... }` のようにコンパイラ対応済みの `値x回数` 記法を含む定義行へキャレット移動した際、`0x8` がエディタ（`VOL ENV` / `PITCH ENV` / `P-SW`）へ反映されず、後続マーカーの位置もずれていた。

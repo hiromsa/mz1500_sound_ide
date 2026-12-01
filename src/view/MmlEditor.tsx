@@ -24,7 +24,8 @@ import {
   TextSelect,
   Square,
   Code2,
-  Zap
+  Zap,
+  MessageSquareText
 } from 'lucide-react';
 import Editor, { type Monaco } from '@monaco-editor/react';
 import type { editor } from 'monaco-editor';
@@ -151,6 +152,9 @@ const playingStopButtonClass = 'bg-red-950/60 text-red-300 border-red-500/70 sha
 
 /** NOTE PREVIEW (打鍵プレビュー) の ON/OFF 状態を永続化する localStorage キー (デフォルト ON) */
 const NOTE_PREVIEW_STORAGE_KEY = 'mz1500_note_preview_enabled';
+
+/** CMD TIP (コマンドホバーツールチップ) の ON/OFF 状態を永続化する localStorage キー (デフォルト ON) */
+const HOVER_TIP_STORAGE_KEY = 'mz1500_hover_tip_enabled';
 
 /** 他ボタンが再生停止を担当している間のトランスポートボタン無効化スタイル */
 const disabledTransportButtonClass = 'opacity-35 cursor-not-allowed text-zinc-500 bg-[#252730] border-transparent';
@@ -343,6 +347,20 @@ export function MmlEditor({
     return localStorage.getItem(NOTE_PREVIEW_STORAGE_KEY) !== '0';
   });
 
+  // CMD TIP (コマンドホバーツールチップ) の有効状態 (デフォルト ON、localStorage で永続化)
+  const [hoverTipEnabled, setHoverTipEnabled] = useState<boolean>(() => {
+    if (typeof localStorage === 'undefined') return true;
+    return localStorage.getItem(HOVER_TIP_STORAGE_KEY) !== '0';
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(HOVER_TIP_STORAGE_KEY, hoverTipEnabled ? '1' : '0');
+    } catch {
+      // ストレージが使用できない環境では永続化せずメモリ上の状態のみで継続
+    }
+  }, [hoverTipEnabled]);
+
   // NOTE PREVIEW デバウンス管理 (タイピング停止後 250ms で入力範囲を部分再生する)
   const notePreviewTimerRef = useRef<number | null>(null);
   const notePreviewChangedRangeRef = useRef<PreviewChangedRange | null>(null);
@@ -487,6 +505,11 @@ export function MmlEditor({
   /** NOTE PREVIEW トグルボタン押下 */
   const handleToggleNotePreview = useCallback(() => {
     setNotePreviewEnabled(prev => !prev);
+  }, []);
+
+  /** CMD TIP トグルボタン押下 */
+  const handleToggleHoverTip = useCallback(() => {
+    setHoverTipEnabled(prev => !prev);
   }, []);
 
   /**
@@ -1642,6 +1665,24 @@ export function MmlEditor({
               <span className="text-[10px] hidden sm:inline">NOTE PREVIEW</span>
             </button>
 
+            {/* CMD TIP トグル (コマンドホバーツールチップ / デフォルト ON) */}
+            <button
+              onClick={handleToggleHoverTip}
+              className={`h-6 px-2 rounded text-[11px] font-medium border flex items-center gap-1.5 transition-all select-none shrink-0 cursor-pointer ${
+                hoverTipEnabled
+                  ? 'bg-[#00A8FF]/20 text-[#00A8FF] border-[#00A8FF]/60 shadow-[0_0_8px_rgba(0,168,255,0.25)]'
+                  : 'text-zinc-400 hover:text-zinc-200 hover:bg-[#333540] border-[#3E404C]'
+              }`}
+              title={
+                hoverTipEnabled
+                  ? 'CMD TIP: ON - コマンド・マクロ・トラック名にマウスを置くとツールチップを表示します (クリックで OFF)'
+                  : 'CMD TIP: OFF - エディタ上のコマンドホバーツールチップを無効にしています (クリックで ON)'
+              }
+            >
+              <MessageSquareText className="w-3.5 h-3.5 shrink-0" />
+              <span className="text-[10px] hidden sm:inline">CMD TIP</span>
+            </button>
+
             {/* 右ペイン開閉トグルボタン */}
             <button
               onClick={onToggleRightPane}
@@ -1746,6 +1787,8 @@ export function MmlEditor({
               // 有効なままだと MML の無間記述トークン断片やコメント英単語が不自然な候補として出現する。
               // 将来の MML 専用補完実装時に専用プロバイダーへ置き換え。
               wordBasedSuggestions: 'off',
+              // CMD TIP: マウスを少し静止 (550ms) したときのみコマンド/マクロのツールチップを表示する。
+              hover: { enabled: hoverTipEnabled ? 'on' : 'off', delay: 550, sticky: true },
             }}
           />
 

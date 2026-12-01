@@ -1,13 +1,13 @@
 /**
  * アプリケーションのバージョン・著作権・クレジット情報定義
  * 
- * バージョン運用ルール (Pattern 1 + 2 Hybrid):
- * `v<Major>.<Minor>.<Patch>-beta.<CommitCount>+<ShortHash>`
- * コミット時に CommitCount (+1) と直前 HEAD の ShortHash を更新します。
+ * バージョン運用ルール (Simple Increment):
+ * `v<Major>.<Minor>.<Patch>-beta.<BuildNumber>`
+ * コミット時に APP_BUILD_NUMBER をシンプルに +1 します（APP_COMMIT_HASH の更新は任意）。
  */
 
 export const APP_VERSION_BASE = '0.0.1-beta';
-export const APP_BUILD_NUMBER = 158;
+export const APP_BUILD_NUMBER = 159;
 export const APP_COMMIT_HASH = '9c48a91';
 
 /** SemVer 準拠のフルバージョン表記 (例: 0.0.1-beta.69+18a7f84) */

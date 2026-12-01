@@ -1,6 +1,7 @@
 import type { Monaco } from '@monaco-editor/react';
-import type { languages, editor } from 'monaco-editor';
+import type { languages, editor, Position } from 'monaco-editor';
 import { MML_MACROS } from './mmlMacroDictionary';
+import { resolveMmlHover } from './mmlHover';
 
 export const MML_LANGUAGE_ID = 'mz1500-mml';
 export const MML_THEME_NAME = 'mz1500-mml-theme';
@@ -237,6 +238,21 @@ export function setupMmlLanguage(monaco: Monaco): void {
     monaco.languages.register({ id: MML_LANGUAGE_ID });
     monaco.languages.setLanguageConfiguration(MML_LANGUAGE_ID, mmlLanguageConfiguration);
     monaco.languages.setMonarchTokensProvider(MML_LANGUAGE_ID, mmlMonarchTokensProvider);
+    monaco.languages.registerHoverProvider(MML_LANGUAGE_ID, {
+      provideHover(model: editor.ITextModel, position: Position) {
+        const hover = resolveMmlHover(model.getValue(), position.lineNumber, position.column);
+        if (!hover) return null;
+        return {
+          range: {
+            startLineNumber: position.lineNumber,
+            startColumn: hover.startColumn,
+            endLineNumber: position.lineNumber,
+            endColumn: hover.endColumn,
+          },
+          contents: [{ value: hover.markdown }],
+        };
+      },
+    });
     monaco.editor.defineTheme(MML_THEME_NAME, mmlThemeData);
     isLanguageRegistered = true;
   }
